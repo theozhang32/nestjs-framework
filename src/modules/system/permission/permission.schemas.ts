@@ -71,6 +71,21 @@ export const updatePermissionSchema = z.object({
 
 export type UpdatePermission = z.infer<typeof updatePermissionSchema>;
 
+/** 覆盖角色拥有的权限。空数组表示清空。 */
+export const assignRolePermissionSchema = z.object({
+  roleId: z
+    .number()
+    .int()
+    .positive()
+    .meta({ description: '角色 ID', example: 2 }),
+  permissionIds: z
+    .array(z.number().int().positive())
+    .default([])
+    .meta({ description: '权限 ID 列表', example: [1, 2] }),
+});
+
+export type AssignRolePermission = z.infer<typeof assignRolePermissionSchema>;
+
 /** 权限响应 */
 export const permissionViewSchema = z.object({
   permissionId: z.number().int().meta({ description: '权限 ID', example: 1 }),

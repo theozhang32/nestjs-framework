@@ -100,17 +100,16 @@ describe('RoleService.create / update', () => {
   it('角色名称重复时拒绝新增', async () => {
     roles.findByName.mockResolvedValue({ roleId: 2 });
     await expect(
-      service.create({
-        roleName: '普通角色',
-        roleKey: 'common',
-        roleSort: 1,
-        dataScope: '1',
-        deptCheckStrictly: 1,
-        status: '0',
-        permissionIds: [],
-      },
-      rootActor,
-    )).rejects.toThrow('角色名称「普通角色」已存在');
+      service.create(
+        {
+          roleName: '普通角色',
+          roleKey: 'common',
+          roleSort: 1,
+          status: '0',
+        },
+        rootActor,
+      ),
+    ).rejects.toThrow('角色名称「普通角色」已存在');
     expect(roles.add).not.toHaveBeenCalled();
   });
 
@@ -118,34 +117,32 @@ describe('RoleService.create / update', () => {
     roles.findByName.mockResolvedValue(null);
     roles.findByKey.mockResolvedValue({ roleId: 2 });
     await expect(
-      service.create({
-        roleName: '新角色',
-        roleKey: 'common',
-        roleSort: 1,
-        dataScope: '1',
-        deptCheckStrictly: 1,
-        status: '0',
-        permissionIds: [],
-      },
-      rootActor,
-    )).rejects.toThrow('角色编码「common」已存在');
+      service.create(
+        {
+          roleName: '新角色',
+          roleKey: 'common',
+          roleSort: 1,
+          status: '0',
+        },
+        rootActor,
+      ),
+    ).rejects.toThrow('角色编码「common」已存在');
   });
 
   it('不能改超管角色', async () => {
     roles.findById.mockResolvedValue({ roleId: 1, isRoot: 1 });
     await expect(
-      service.update({
-        roleId: 1,
-        roleName: '超级管理员',
-        roleKey: 'admin',
-        roleSort: 1,
-        dataScope: '1',
-        deptCheckStrictly: 1,
-        status: '0',
-        permissionIds: [],
-      },
-      rootActor,
-    )).rejects.toThrow('不允许操作超级管理员角色');
+      service.update(
+        {
+          roleId: 1,
+          roleName: '超级管理员',
+          roleKey: 'admin',
+          roleSort: 1,
+          status: '0',
+        },
+        rootActor,
+      ),
+    ).rejects.toThrow('不允许操作超级管理员角色');
   });
 });
 
@@ -226,7 +223,9 @@ describe('RoleService 写入上限', () => {
   const roles = {
     findByName: vi.fn(),
     findByKey: vi.fn(),
+    findById: vi.fn(),
     add: vi.fn(),
+    replacePermissions: vi.fn(),
   };
   const permissions = { findByIds: vi.fn() };
   let service: RoleService;
@@ -241,7 +240,7 @@ describe('RoleService 写入上限', () => {
         status: '0',
         isRoot: 0,
         dataScope: '5',
-        permissionCodes: ['system:role:add', 'system:user:list'],
+        permissionCodes: ['system:role:add', 'system:role:edit', 'system:user:list'],
       },
     ],
   };
@@ -250,26 +249,39 @@ describe('RoleService 写入上限', () => {
     roleName: '新角色',
     roleKey: 'tester',
     roleSort: 1,
-    deptCheckStrictly: 1 as const,
     status: '0' as const,
   };
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    roles.findById.mockResolvedValue({
+      roleId: 9,
+      roleName: '新角色',
+      roleKey: 'tester',
+      isRoot: 0,
+      dataScope: '5',
+      permissions: { getItems: () => [] },
+      depts: { getItems: () => [] },
+    });
     const module = await Test.createTestingModule({
       providers: roleProviders(roles, { permissions }),
     }).compile();
     service = module.get(RoleService);
   });
 
-  it('仅本人不能把角色数据范围设成全部', async () => {
-    await expect(
-      service.create(
-        { ...input, dataScope: '1', permissionIds: [] },
-        limited,
-      ),
-    ).rejects.toThrow('不允许分配超出自身的数据权限');
-    expect(roles.add).not.toHaveBeenCalled();
+  it('新增角色固定为仅本人且不带权限', async () => {
+    roles.findByName.mockResolvedValue(null);
+    roles.findByKey.mockResolvedValue(null);
+    roles.add.mockResolvedValue({ roleId: 9 });
+    await service.create(input, limited);
+    expect(roles.add).toHaveBeenCalledWith({
+      roleName: '新角色',
+      roleKey: 'tester',
+      roleSort: 1,
+      status: '0',
+      remark: null,
+      operatorName: 'ry',
+    });
   });
 
   it('不能写入自己没有的权限码', async () => {
@@ -277,26 +289,18 @@ describe('RoleService 写入上限', () => {
       { permissionId: 9, code: 'system:user:remove' },
     ]);
     await expect(
-      service.create(
-        { ...input, dataScope: '5', permissionIds: [9] },
-        limited,
-      ),
+      service.assignPermissions(9, [9], limited),
     ).rejects.toThrow('不允许分配超出自身的权限');
-    expect(roles.add).not.toHaveBeenCalled();
+    expect(roles.replacePermissions).not.toHaveBeenCalled();
   });
 
-  it('范围和权限码都在上限内时可以新增', async () => {
-    roles.findByName.mockResolvedValue(null);
-    roles.findByKey.mockResolvedValue(null);
+  it('权限码在上限内时可以覆盖角色权限', async () => {
     permissions.findByIds.mockResolvedValue([
       { permissionId: 1, code: 'system:user:list' },
     ]);
-    roles.add.mockResolvedValue({ roleId: 9 });
-    await service.create(
-      { ...input, dataScope: '5', permissionIds: [1] },
-      limited,
-    );
-    expect(roles.add).toHaveBeenCalled();
+    roles.replacePermissions.mockResolvedValue(true);
+    await service.assignPermissions(9, [1], limited);
+    expect(roles.replacePermissions).toHaveBeenCalledWith(9, [1]);
   });
 });
 
@@ -304,6 +308,8 @@ describe('RoleService 可见上限', () => {
   const roles = {
     findMatching: vi.fn(),
     findById: vi.fn(),
+    findByName: vi.fn(),
+    findByKey: vi.fn(),
     update: vi.fn(),
     updateStatus: vi.fn(),
     countUsers: vi.fn(),
@@ -496,22 +502,36 @@ describe('RoleService 可见上限', () => {
     expect(roles.updateStatus).toHaveBeenCalledWith(16, '1', 'ry');
   });
 
-  it('当前角色在上限内时，仍不能把它改成更宽的数据范围', async () => {
+  it('修改资料不改数据范围，把范围放宽仍走 dataScope 并被拒绝', async () => {
+    roles.findByName.mockResolvedValue(null);
+    roles.findByKey.mockResolvedValue(null);
+    await service.update(
+      {
+        roleId: 10,
+        roleName: '角色10',
+        roleKey: 'key10',
+        roleSort: 10,
+        status: '0',
+      },
+      deptActor,
+    );
+    expect(roles.update).toHaveBeenCalledWith(
+      10,
+      expect.not.objectContaining({
+        dataScope: expect.anything(),
+        permissionIds: expect.anything(),
+      }),
+    );
     await expect(
-      service.update(
+      service.authDataScope(
         {
           roleId: 10,
-          roleName: '角色10',
-          roleKey: 'key10',
-          roleSort: 10,
           dataScope: '1',
           deptCheckStrictly: 1,
-          status: '0',
-          permissionIds: [],
+          deptIds: [],
         },
         deptActor,
       ),
     ).rejects.toThrow('不允许分配超出自身的数据权限');
-    expect(roles.update).not.toHaveBeenCalled();
   });
 });

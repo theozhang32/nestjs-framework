@@ -1,3 +1,4 @@
+import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import {
   Body,
@@ -18,15 +19,19 @@ import {
   ajaxOkSchema,
   ajaxResultSchema,
 } from '../../../common/schemas/swagger-response.js';
+import { toScopeActor, type AuthUser } from '../../auth/auth.types.js';
 import { RequirePerm } from '../../auth/require-perm.js';
 import { OperLog } from '../operlog/oper-log.decorator.js';
 import { BusinessType } from '../operlog/oper-log.types.js';
+import { RoleService } from '../role/role.service.js';
 import { PermissionService } from './permission.service.js';
 import {
+  assignRolePermissionSchema,
   createPermissionSchema,
   permissionListQuerySchema,
   permissionViewSchema,
   updatePermissionSchema,
+  type AssignRolePermission,
   type CreatePermission,
   type PermissionListQuery,
   type UpdatePermission,
@@ -35,7 +40,10 @@ import {
 @ApiTags('权限管理')
 @Controller('system/permission')
 export class PermissionController {
-  constructor(private readonly permissions: PermissionService) {}
+  constructor(
+    private readonly permissions: PermissionService,
+    private readonly roles: RoleService,
+  ) {}
 
   @ApiOperation({ summary: '查询权限列表' })
   @ApiOkResponse({
@@ -95,6 +103,22 @@ export class PermissionController {
   @HttpCode(HttpStatus.OK)
   create(@Body({ schema: createPermissionSchema }) body: CreatePermission) {
     return this.permissions.create(body);
+  }
+
+  @ApiOperation({ summary: '分配角色权限' })
+  @ApiOkResponse({ description: '分配角色权限', standardSchema: ajaxOkSchema })
+  @OperLog({ title: '角色权限', businessType: BusinessType.GRANT })
+  @RequirePerm('system:role:edit')
+  @Put('assign-role-permission')
+  assignRolePermission(
+    @Body({ schema: assignRolePermissionSchema }) body: AssignRolePermission,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.roles.assignPermissions(
+      body.roleId,
+      body.permissionIds,
+      toScopeActor(user),
+    );
   }
 
   @ApiOperation({ summary: '修改权限' })

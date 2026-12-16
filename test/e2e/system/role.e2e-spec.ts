@@ -51,7 +51,7 @@ describe('System Role (e2e)', () => {
     expect(body.msg).toContain('超级管理员');
   });
 
-  it('新增角色并绑定权限', async () => {
+  it('新增角色默认为仅本人，权限单独分配', async () => {
     const created = await ctx.injectAs(seed.admin.userId, {
       method: 'POST',
       url: '/system/role',
@@ -60,10 +60,7 @@ describe('System Role (e2e)', () => {
         roleName: '测试角色',
         roleKey: 'tester',
         roleSort: 9,
-        dataScope: '1',
-        deptCheckStrictly: 1,
         status: '0',
-        permissionIds: [seed.userListPerm.permissionId],
       },
     });
     expect(JSON.parse(created.body).code).toBe(0);
@@ -75,6 +72,37 @@ describe('System Role (e2e)', () => {
     const body = JSON.parse(list.body);
     expect(body.rows).toHaveLength(1);
     expect(body.rows[0].roleName).toBe('测试角色');
+    const roleId = body.rows[0].roleId as number;
+
+    const before = await ctx.injectAs(seed.admin.userId, {
+      method: 'GET',
+      url: `/system/role/${roleId}`,
+    });
+    const beforeBody = JSON.parse(before.body);
+    expect(beforeBody.data.dataScope).toBe('5');
+    expect(beforeBody.data.deptCheckStrictly).toBe(1);
+    expect(beforeBody.data.permissionIds).toEqual([]);
+
+    const assigned = await ctx.injectAs(seed.admin.userId, {
+      method: 'PUT',
+      url: '/system/permission/assign-role-permission',
+      headers: { 'content-type': 'application/json' },
+      payload: {
+        roleId,
+        permissionIds: [seed.userListPerm.permissionId],
+      },
+    });
+    expect(JSON.parse(assigned.body).code).toBe(0);
+
+    const after = await ctx.injectAs(seed.admin.userId, {
+      method: 'GET',
+      url: `/system/role/${roleId}`,
+    });
+    const afterBody = JSON.parse(after.body);
+    expect(afterBody.data.dataScope).toBe('5');
+    expect(afterBody.data.permissionIds).toEqual([
+      seed.userListPerm.permissionId,
+    ]);
   });
 
   it('已分配用户的角色不能删除', async () => {

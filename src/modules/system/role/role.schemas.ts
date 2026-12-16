@@ -63,11 +63,6 @@ const roleFields = {
     example: 'common',
   }),
   roleSort: z.number().int().meta({ description: '显示顺序', example: 1 }),
-  dataScope: dataScopeSchema.default('1').meta(dataScopeMeta),
-  deptCheckStrictly: tinyFlagSchema.default(1).meta({
-    description: '部门树选择项是否关联显示（0 父子不互相关联 1 父子互相关联）',
-    example: 1,
-  }),
   status: z.enum(['0', '1']).meta({
     description: '角色状态（0 正常 1 停用）',
     example: '0',
@@ -75,10 +70,6 @@ const roleFields = {
   remark: z.string().trim().max(500).nullable().optional().meta({
     description: '备注',
   }),
-  permissionIds: z
-    .array(z.number().int().positive())
-    .default([])
-    .meta({ description: '权限 ID 列表', example: [1, 2] }),
 };
 
 export const createRoleSchema = z.object(roleFields);

@@ -13,7 +13,7 @@ import { withRaw } from '../../../common/orm/raw-filter.js';
 import { Dept } from '../dept/dept.entity.js';
 import { Permission } from '../permission/permission.entity.js';
 import { ScopeSql } from '../shared/data-scope.js';
-import { DEL_EXISTS } from '../shared/status.js';
+import { DATA_SCOPE_SELF, DEL_EXISTS } from '../shared/status.js';
 import { User } from '../user/user.entity.js';
 import { UserRole } from '../user/user-role.entity.js';
 import { Role } from './role.entity.js';
@@ -28,15 +28,13 @@ const ROLE_ORDER = [
   'status',
 ] as const;
 
-export type RoleWrite = {
+/** 角色资料。数据范围和权限不从这里写入。 */
+export type RoleProfile = {
   roleName: string;
   roleKey: string;
   roleSort: number;
-  dataScope: string;
-  deptCheckStrictly: number;
   status: string;
   remark: string | null;
-  permissionIds: number[];
   operatorName: string;
 };
 
@@ -138,7 +136,7 @@ export class RoleRepository extends EntityRepository<Role> {
     return this.findUsers(query, false, scope);
   }
 
-  async add(input: RoleWrite): Promise<Role> {
+  async add(input: RoleProfile): Promise<Role> {
     try {
       return await this.em.transactional(async (em) => {
         const role = em.create(Role, {
@@ -146,8 +144,8 @@ export class RoleRepository extends EntityRepository<Role> {
           roleKey: input.roleKey,
           isRoot: 0,
           roleSort: input.roleSort,
-          dataScope: input.dataScope,
-          deptCheckStrictly: input.deptCheckStrictly,
+          dataScope: DATA_SCOPE_SELF,
+          deptCheckStrictly: 1,
           status: input.status,
           delFlag: DEL_EXISTS,
           createBy: input.operatorName,
@@ -157,7 +155,6 @@ export class RoleRepository extends EntityRepository<Role> {
         });
         em.persist(role);
         await em.flush();
-        await this.applyPermissions(em, role, input.permissionIds);
         return role;
       });
     } catch (error) {
@@ -165,32 +162,45 @@ export class RoleRepository extends EntityRepository<Role> {
     }
   }
 
-  async update(roleId: number, input: RoleWrite): Promise<boolean> {
+  async update(roleId: number, input: RoleProfile): Promise<boolean> {
     try {
       return await this.em.transactional(async (em) => {
-        const role = await em.findOne(
-          Role,
-          { roleId, delFlag: DEL_EXISTS },
-          { populate: ['permissions'] },
-        );
+        const role = await em.findOne(Role, { roleId, delFlag: DEL_EXISTS });
         if (!role) {
           return false;
         }
         role.roleName = input.roleName;
         role.roleKey = input.roleKey;
         role.roleSort = input.roleSort;
-        role.dataScope = input.dataScope;
-        role.deptCheckStrictly = input.deptCheckStrictly;
         role.status = input.status;
         role.remark = input.remark;
         role.updateBy = input.operatorName;
         role.updateTime = new Date();
-        await this.applyPermissions(em, role, input.permissionIds);
+        await em.flush();
         return true;
       });
     } catch (error) {
       this.rethrowUnique(error);
     }
+  }
+
+  /** 全量覆盖角色的权限关联。 */
+  async replacePermissions(
+    roleId: number,
+    permissionIds: number[],
+  ): Promise<boolean> {
+    return this.em.transactional(async (em) => {
+      const role = await em.findOne(
+        Role,
+        { roleId, delFlag: DEL_EXISTS },
+        { populate: ['permissions'] },
+      );
+      if (!role) {
+        return false;
+      }
+      await this.applyPermissions(em, role, permissionIds);
+      return true;
+    });
   }
 
   async updateStatus(

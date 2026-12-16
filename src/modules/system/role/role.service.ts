@@ -42,7 +42,6 @@ export type RoleFlagView = RoleView & { flag: boolean };
 
 const ROLE_LIST_PERMISSION = 'system:role:list';
 const ROLE_QUERY_PERMISSION = 'system:role:query';
-const ROLE_ADD_PERMISSION = 'system:role:add';
 const ROLE_EDIT_PERMISSION = 'system:role:edit';
 const ROLE_REMOVE_PERMISSION = 'system:role:remove';
 const ROLE_EXPORT_PERMISSION = 'system:role:export';
@@ -177,45 +176,51 @@ export class RoleService {
     };
   }
 
-  /** 新增角色。 */
+  /** 新增角色。权限为空，数据范围为仅本人，部门关联留空。 */
   async create(input: CreateRole, operator: ScopeActor): Promise<void> {
-    await this.assertGrant(
-      input.permissionIds,
-      input.dataScope,
-      [],
-      operator,
-      ROLE_ADD_PERMISSION,
-    );
     await this.assertUnique(input.roleName, input.roleKey);
     await this.roles.add({
-      ...input,
+      roleName: input.roleName,
+      roleKey: input.roleKey,
+      roleSort: input.roleSort,
+      status: input.status,
       remark: input.remark ?? null,
       operatorName: operator.userName,
     });
   }
 
-  /** 修改角色。 */
+  /** 修改角色资料。不改数据范围，也不改权限关联。 */
   async update(input: UpdateRole, operator: ScopeActor): Promise<void> {
     await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const current = await this.require(input.roleId);
     this.assertOperable(current.isRoot);
-    const deptIds =
-      input.dataScope === DATA_SCOPE_CUSTOM
-        ? current.depts.getItems().map((dept) => dept.deptId)
-        : [];
-    await this.assertGrant(
-      input.permissionIds,
-      input.dataScope,
-      deptIds,
-      operator,
-      ROLE_EDIT_PERMISSION,
-    );
     await this.assertUnique(input.roleName, input.roleKey, input.roleId);
     await this.roles.update(input.roleId, {
-      ...input,
+      roleName: input.roleName,
+      roleKey: input.roleKey,
+      roleSort: input.roleSort,
+      status: input.status,
       remark: input.remark ?? null,
       operatorName: operator.userName,
     });
+  }
+
+  /** 全量覆盖角色权限。空列表表示清空。 */
+  async assignPermissions(
+    roleId: number,
+    permissionIds: number[],
+    operator: ScopeActor,
+  ): Promise<void> {
+    await this.checkRoleDataScope(roleId, operator, ROLE_EDIT_PERMISSION);
+    const current = await this.require(roleId);
+    this.assertOperable(current.isRoot);
+    await this.assertPermissionIds(permissionIds, operator);
+    const saved = await this.roles.replacePermissions(roleId, [
+      ...new Set(permissionIds),
+    ]);
+    if (!saved) {
+      throw new BizException(SystemErrorCodes.ROLE_NOT_EXISTS);
+    }
   }
 
   /** 修改角色启用状态。 */
@@ -449,6 +454,16 @@ export class RoleService {
     if (!dataScopeWithinActor(operator, dataScope, permission)) {
       throw new BizException(SystemErrorCodes.ROLE_DATA_SCOPE_OVER);
     }
+    await this.assertPermissionIds(permissionIds, operator);
+    if (dataScope === DATA_SCOPE_CUSTOM) {
+      await this.assertDeptsInScope(deptIds, operator, permission);
+    }
+  }
+
+  private async assertPermissionIds(
+    permissionIds: number[],
+    operator: ScopeActor,
+  ) {
     const unique = [...new Set(permissionIds)];
     const found =
       unique.length === 0 ? [] : await this.permissions.findByIds(unique);
@@ -457,9 +472,6 @@ export class RoleService {
     }
     if (!grantsWithinActor(operator, found.map((item) => item.code))) {
       throw new BizException(SystemErrorCodes.ROLE_PERM_OVER);
-    }
-    if (dataScope === DATA_SCOPE_CUSTOM) {
-      await this.assertDeptsInScope(deptIds, operator, permission);
     }
   }
 
