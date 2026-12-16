@@ -52,6 +52,11 @@ lerna-debug.log*
 # local uploads (LocalDisk root)
 /upload
 
+# ops TUI session, staged write, downloaded files
+/tui/.session.json
+/tui/.pending.json
+/tui/.downloads/
+
 # Runtime data
 pids
 *.pid

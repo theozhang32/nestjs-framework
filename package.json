@@ -14,7 +14,8 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main.js",
-    "lint": "oxlint --type-aware src/ test/",
+    "tui": "tsx tui/main.ts",
+    "lint": "oxlint --type-aware src/ test/ tui/",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
@@ -62,6 +63,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@clack/prompts": "^1.9.0",
     "@mikro-orm/cli": "^7.2.14",
     "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^12.0.17",
@@ -69,8 +71,10 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "^4.1.12",
+    "ora": "^10.0.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.0.2009",
+    "picocolors": "^1.1.1",
     "pino-pretty": "^13.2.0",
     "prettier": "^3.10.3",
     "source-map-support": "^0.5.21",
