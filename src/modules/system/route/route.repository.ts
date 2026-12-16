@@ -5,6 +5,7 @@ import {
 } from '@mikro-orm/core';
 import { EntityRepository } from '@mikro-orm/mysql';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { likeContains } from '../../../common/orm/like.js';
 import { Permission } from '../permission/permission.entity.js';
 import { Route } from './route.entity.js';
@@ -139,7 +140,7 @@ export class RouteRepository extends EntityRepository<Route> {
 
   private rethrowUnique(error: unknown): never {
     if (error instanceof UniqueConstraintViolationException) {
-      throw new BizException('路由名称或同级路径已存在');
+      throw new BizException(SystemErrorCodes.ROUTE_NAME_OR_PATH_DUPLICATE);
     }
     throw error;
   }

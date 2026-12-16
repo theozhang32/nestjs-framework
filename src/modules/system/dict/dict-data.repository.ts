@@ -4,6 +4,7 @@ import {
 } from '@mikro-orm/core';
 import { EntityRepository } from '@mikro-orm/mysql';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { likeContains } from '../../../common/orm/like.js';
 import { resolveOrder } from '../../../common/orm/order.js';
 import { STATUS_NORMAL } from '../shared/status.js';
@@ -125,7 +126,7 @@ export class DictDataRepository extends EntityRepository<DictData> {
 
   private rethrowUnique(error: unknown): never {
     if (error instanceof UniqueConstraintViolationException) {
-      throw new BizException('字典值在该字典类型内已存在');
+      throw new BizException(SystemErrorCodes.DICT_DATA_VALUE_EXISTS);
     }
     throw error;
   }

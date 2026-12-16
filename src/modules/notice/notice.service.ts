@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { BizException } from '../../common/errors/biz.exception.js';
+import { NoticeErrorCodes } from './error-codes.js';
 import { ok } from '../../common/response/ajax-result.js';
 import { NoticeReadRepository } from './notice-read.repository.js';
 import {
@@ -107,7 +108,7 @@ export class NoticeService {
   private async require(noticeId: number) {
     const notice = await this.notices.findById(noticeId);
     if (!notice) {
-      throw new BizException('公告不存在', 404);
+      throw new BizException(NoticeErrorCodes.NOT_FOUND);
     }
     return notice;
   }

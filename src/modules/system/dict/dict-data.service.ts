@@ -1,6 +1,7 @@
 import { Injectable, StreamableFile } from '@nestjs/common';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { SystemCache } from '../shared/system-cache.js';
 import { DictDataRepository } from './dict-data.repository.js';
 import { dictDataExportColumns } from './dict.excel.js';
@@ -102,7 +103,7 @@ export class DictDataService {
   private async require(dictCode: number) {
     const row = await this.data.findById(dictCode);
     if (!row) {
-      throw new BizException('字典数据不存在', 404);
+      throw new BizException(SystemErrorCodes.DICT_DATA_NOT_EXISTS);
     }
     return row;
   }
@@ -115,7 +116,9 @@ export class DictDataService {
     const existing = await this.data.findByTypeValue(dictType, dictValue);
     if (existing && existing.dictCode !== dictCode) {
       throw new BizException(
-        `${dictCode == null ? '新增' : '修改'}字典数据「${dictValue}」失败，字典值在该字典类型内已存在`,
+        SystemErrorCodes.DICT_DATA_VALUE_DUPLICATE,
+        dictCode == null ? '新增' : '修改',
+        dictValue,
       );
     }
   }

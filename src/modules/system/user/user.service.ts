@@ -8,6 +8,8 @@ import {
   writeExcelTemplate,
 } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { GlobalErrorCodes } from '../../../common/errors/global-error-codes.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { AJAX_SUCCESS_CODE } from '../../../common/response/ajax-result.js';
 import { buildTreeSelect, TreeSelect } from '../../../common/tree.js';
 import { ConfigService } from '../config/config.service.js';
@@ -104,7 +106,7 @@ export class UserService {
   ): Promise<string> {
     const rows = await readExcel(file.buffer, userImportColumns);
     if (rows.length === 0) {
-      throw new BizException('导入用户数据不能为空！');
+      throw new BizException(SystemErrorCodes.USER_IMPORT_EMPTY);
     }
 
     let successNum = 0;
@@ -198,7 +200,9 @@ export class UserService {
 
     if (failureNum > 0) {
       throw new BizException(
-        `很抱歉，导入失败！共 ${failureNum} 条数据格式不正确，错误如下：${failureMsg.join('')}`,
+        SystemErrorCodes.USER_IMPORT_FAILED,
+        failureNum,
+        failureMsg.join(''),
       );
     }
     return `恭喜您，数据已全部导入成功！共 ${successNum} 条，数据如下：${successMsg.join('')}`;
@@ -330,7 +334,7 @@ export class UserService {
     for (const userId of userIds) {
       this.assertOperable(userId);
       if (operator.userId === userId) {
-        throw new BizException('当前用户不能删除');
+        throw new BizException(SystemErrorCodes.USER_SELF_DELETE_DENIED);
       }
       await this.assertVisible(userId, operator, USER_REMOVE_PERMISSION);
     }
@@ -347,7 +351,7 @@ export class UserService {
       operator.userName,
     );
     if (!saved) {
-      throw new BizException('用户不存在', 404);
+      throw new BizException(SystemErrorCodes.USER_NOT_EXISTS);
     }
   }
 
@@ -361,7 +365,7 @@ export class UserService {
       operator.userName,
     );
     if (!saved) {
-      throw new BizException('用户不存在', 404);
+      throw new BizException(SystemErrorCodes.USER_NOT_EXISTS);
     }
   }
 
@@ -372,7 +376,7 @@ export class UserService {
     await this.roles.assertAssignable(input.roleIds, operator, USER_EDIT_PERMISSION);
     const saved = await this.users.replaceRoles(input.userId, input.roleIds);
     if (!saved) {
-      throw new BizException('用户不存在', 404);
+      throw new BizException(SystemErrorCodes.USER_NOT_EXISTS);
     }
   }
 
@@ -380,7 +384,7 @@ export class UserService {
   async updateAvatar(userId: number, avatar: string): Promise<void> {
     const saved = await this.users.updateAvatar(userId, avatar);
     if (!saved) {
-      throw new BizException('用户不存在', 404);
+      throw new BizException(SystemErrorCodes.USER_NOT_EXISTS);
     }
   }
 
@@ -416,7 +420,7 @@ export class UserService {
     );
     const saved = await this.users.updateProfile(userId, input);
     if (!saved) {
-      throw new BizException('修改个人信息异常，请联系管理员');
+      throw new BizException(SystemErrorCodes.USER_PROFILE_UPDATE_FAILED);
     }
   }
 
@@ -425,10 +429,10 @@ export class UserService {
     const user = await this.require(userId);
     const ok = await this.hasher.verify(input.oldPassword, user.password);
     if (!ok) {
-      throw new BizException('修改密码失败，旧密码错误');
+      throw new BizException(SystemErrorCodes.USER_OLD_PASSWORD_WRONG);
     }
     if (await this.hasher.verify(input.newPassword, user.password)) {
-      throw new BizException('新密码不能与旧密码相同');
+      throw new BizException(SystemErrorCodes.USER_PASSWORD_SAME);
     }
     const saved = await this.users.resetPassword(
       userId,
@@ -436,7 +440,7 @@ export class UserService {
       user.userName,
     );
     if (!saved) {
-      throw new BizException('修改密码异常，请联系管理员');
+      throw new BizException(SystemErrorCodes.USER_PASSWORD_UPDATE_FAILED);
     }
   }
 
@@ -472,21 +476,21 @@ export class UserService {
   async updatePasswordHash(userId: number, passwordHash: string): Promise<void> {
     const saved = await this.users.resetPassword(userId, passwordHash, '');
     if (!saved) {
-      throw new BizException('用户不存在', 404);
+      throw new BizException(SystemErrorCodes.USER_NOT_EXISTS);
     }
   }
 
   private async require(userId: number) {
     const user = await this.users.findById(userId);
     if (!user) {
-      throw new BizException('用户不存在', 404);
+      throw new BizException(SystemErrorCodes.USER_NOT_EXISTS);
     }
     return user;
   }
 
   private assertOperable(userId: number): void {
     if (userId === ROOT_USER_ID) {
-      throw new BizException('不允许操作超级管理员用户');
+      throw new BizException(SystemErrorCodes.USER_ADMIN_OPERATE_DENIED);
     }
   }
 
@@ -506,7 +510,7 @@ export class UserService {
       userId,
     );
     if (rows.length === 0) {
-      throw new BizException('没有权限访问用户数据！');
+      throw new BizException(SystemErrorCodes.USER_NO_ACCESS);
     }
   }
 
@@ -516,18 +520,18 @@ export class UserService {
   ) {
     const byName = await this.users.findByUserName(input.userName);
     if (byName && byName.userId !== userId) {
-      throw new BizException(`登录账号「${input.userName}」已存在`);
+      throw new BizException(SystemErrorCodes.USER_USERNAME_EXISTS, input.userName);
     }
     if (input.phonenumber) {
       const byPhone = await this.users.findByPhone(input.phonenumber);
       if (byPhone && byPhone.userId !== userId) {
-        throw new BizException(`手机号码「${input.phonenumber}」已存在`);
+        throw new BizException(SystemErrorCodes.USER_PHONE_EXISTS, input.phonenumber);
       }
     }
     if (input.email) {
       const byEmail = await this.users.findByEmail(input.email);
       if (byEmail && byEmail.userId !== userId) {
-        throw new BizException(`邮箱账号「${input.email}」已存在`);
+        throw new BizException(SystemErrorCodes.USER_EMAIL_EXISTS, input.email);
       }
     }
   }
@@ -542,7 +546,7 @@ export class UserService {
     }
     const dept = await this.depts.findById(deptId);
     if (!dept) {
-      throw new BizException('部门不存在或已删除');
+      throw new BizException(SystemErrorCodes.DEPT_NOT_EXISTS_OR_DELETED);
     }
     await this.deptService.checkDeptDataScope(deptId, operator, permission);
   }
@@ -551,7 +555,7 @@ export class UserService {
     const unique = [...new Set(postIds)];
     const found = await this.posts.findByIds(unique);
     if (found.length !== unique.length) {
-      throw new BizException('岗位不存在');
+      throw new BizException(SystemErrorCodes.POST_NOT_EXISTS);
     }
   }
 
@@ -564,7 +568,7 @@ export class UserService {
         parseDateEnd(end);
       }
     } catch {
-      throw new BizException('时间格式不正确', 400);
+      throw new BizException(GlobalErrorCodes.TIME_FORMAT_INVALID);
     }
   }
 }

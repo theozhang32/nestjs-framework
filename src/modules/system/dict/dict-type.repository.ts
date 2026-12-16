@@ -5,6 +5,7 @@ import {
 import { EntityRepository } from '@mikro-orm/mysql';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { likeContains } from '../../../common/orm/like.js';
 import { resolveOrder } from '../../../common/orm/order.js';
 import { DictData } from './dict-data.entity.js';
@@ -130,7 +131,7 @@ export class DictTypeRepository extends EntityRepository<DictType> {
 
   private rethrowUnique(error: unknown): never {
     if (error instanceof UniqueConstraintViolationException) {
-      throw new BizException('字典类型已存在');
+      throw new BizException(SystemErrorCodes.DICT_TYPE_EXISTS);
     }
     throw error;
   }

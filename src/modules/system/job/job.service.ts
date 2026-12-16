@@ -1,6 +1,7 @@
 import { Injectable, StreamableFile } from '@nestjs/common';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { inspectInvokeTarget, invokeTargetMessage } from './invoke-target.js';
 import { jobExportColumns } from './job.excel.js';
 import { toJobView, type JobView } from './job.mapper.js';
@@ -82,7 +83,7 @@ export class JobService {
       operatorName,
     });
     if (!job) {
-      throw new BizException('任务不存在', 404);
+      throw new BizException(SystemErrorCodes.JOB_NOT_EXISTS);
     }
     this.scheduler.sync(job);
   }
@@ -102,7 +103,7 @@ export class JobService {
   async run(jobId: number): Promise<void> {
     const job = await this.jobs.findById(jobId);
     if (!job || !nextFireTime(job.cronExpression)) {
-      throw new BizException('任务不存在或已过期！');
+      throw new BizException(SystemErrorCodes.JOB_NOT_EXISTS_OR_EXPIRED);
     }
     await this.runner.execute(job);
   }
@@ -121,7 +122,7 @@ export class JobService {
   private async require(jobId: number) {
     const job = await this.jobs.findById(jobId);
     if (!job) {
-      throw new BizException('任务不存在', 404);
+      throw new BizException(SystemErrorCodes.JOB_NOT_EXISTS);
     }
     return job;
   }
@@ -131,11 +132,17 @@ export class JobService {
     action: '新增' | '修改',
   ) {
     if (!nextFireTime(input.cronExpression)) {
-      throw new BizException(cronErrorMessage(action, input.jobName));
+      throw new BizException(
+        SystemErrorCodes.JOB_CRON_INVALID,
+        cronErrorMessage(action, input.jobName),
+      );
     }
     const issue = inspectInvokeTarget(input.invokeTarget, this.tasks.names);
     if (issue) {
-      throw new BizException(invokeTargetMessage(action, input.jobName, issue));
+      throw new BizException(
+        SystemErrorCodes.JOB_INVOKE_TARGET_INVALID,
+        invokeTargetMessage(action, input.jobName, issue),
+      );
     }
   }
 }

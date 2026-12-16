@@ -1,6 +1,7 @@
 import { Injectable, StreamableFile } from '@nestjs/common';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { postExportColumns } from './post.excel.js';
 import { toPostView, PostView } from './post.mapper.js';
 import { PostRepository } from './post.repository.js';
@@ -77,7 +78,7 @@ export class PostService {
       const post = await this.require(postId);
       const used = await this.posts.countUsers(postId);
       if (used > 0) {
-        throw new BizException(`${post.postName}已分配,不能删除`);
+        throw new BizException(SystemErrorCodes.POST_ALREADY_ASSIGNED, post.postName);
       }
     }
     await this.posts.deleteByIds(postIds);
@@ -86,7 +87,7 @@ export class PostService {
   private async require(postId: number) {
     const post = await this.posts.findById(postId);
     if (!post) {
-      throw new BizException('岗位不存在', 404);
+      throw new BizException(SystemErrorCodes.POST_NOT_EXISTS);
     }
     return post;
   }
@@ -99,13 +100,17 @@ export class PostService {
     const byName = await this.posts.findByName(postName);
     if (byName && byName.postId !== postId) {
       throw new BizException(
-        `${postId == null ? '新增' : '修改'}岗位「${postName}」失败，岗位名称已存在`,
+        SystemErrorCodes.POST_NAME_DUPLICATE,
+        postId == null ? '新增' : '修改',
+        postName,
       );
     }
     const byCode = await this.posts.findByCode(postCode);
     if (byCode && byCode.postId !== postId) {
       throw new BizException(
-        `${postId == null ? '新增' : '修改'}岗位「${postName}」失败，岗位编码已存在`,
+        SystemErrorCodes.POST_CODE_DUPLICATE,
+        postId == null ? '新增' : '修改',
+        postName,
       );
     }
   }

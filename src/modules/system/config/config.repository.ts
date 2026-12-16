@@ -5,6 +5,7 @@ import {
 import { EntityRepository } from '@mikro-orm/mysql';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { likeContains } from '../../../common/orm/like.js';
 import { resolveOrder } from '../../../common/orm/order.js';
 import { Config } from './config.entity.js';
@@ -118,7 +119,7 @@ export class ConfigRepository extends EntityRepository<Config> {
 
   private rethrowUnique(error: unknown): never {
     if (error instanceof UniqueConstraintViolationException) {
-      throw new BizException('参数键名已存在');
+      throw new BizException(SystemErrorCodes.CONFIG_KEY_EXISTS);
     }
     throw error;
   }

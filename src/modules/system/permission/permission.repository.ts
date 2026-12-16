@@ -1,6 +1,7 @@
 import { UniqueConstraintViolationException } from '@mikro-orm/core';
 import { EntityRepository } from '@mikro-orm/mysql';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { likeContains } from '../../../common/orm/like.js';
 import { Role } from '../role/role.entity.js';
 import { UserRole } from '../user/user-role.entity.js';
@@ -122,7 +123,7 @@ export class PermissionRepository extends EntityRepository<Permission> {
 
   private rethrowUnique(error: unknown): never {
     if (error instanceof UniqueConstraintViolationException) {
-      throw new BizException('权限码已存在');
+      throw new BizException(SystemErrorCodes.PERMISSION_CODE_DUPLICATE);
     }
     throw error;
   }

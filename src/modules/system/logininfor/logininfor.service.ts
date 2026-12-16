@@ -2,6 +2,7 @@ import { Injectable, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { GlobalErrorCodes } from '../../../common/errors/global-error-codes.js';
 import { SystemCache } from '../shared/system-cache.js';
 import { logininforExportColumns } from './logininfor.excel.js';
 import { toLogininforView } from './logininfor.mapper.js';
@@ -76,7 +77,7 @@ export class LogininforService {
         parseDateEnd(end);
       }
     } catch {
-      throw new BizException('时间格式不正确', 400);
+      throw new BizException(GlobalErrorCodes.TIME_FORMAT_INVALID);
     }
   }
 }

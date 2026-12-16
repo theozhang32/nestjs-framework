@@ -7,7 +7,8 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { NodeResponse } from '@nestjs/platform-node';
-import { AJAX_ERROR_CODE, fail } from '../response/ajax-result.js';
+import { GlobalErrorCodes } from '../errors/global-error-codes.js';
+import { fail } from '../response/ajax-result.js';
 
 /**
  * 校验失败与业务错误统一为 `{ code, msg }`。
@@ -32,10 +33,12 @@ export class AllExceptionFilter implements ExceptionFilter {
         ? exception.message
         : '操作失败';
     this.logger.error(exception);
-    res.status(HttpStatus.OK).json(fail(msg, AJAX_ERROR_CODE));
+    res
+      .status(HttpStatus.OK)
+      .json(fail(msg, GlobalErrorCodes.INTERNAL_SERVER_ERROR.code));
   }
 
-  /** 优先用异常体里的业务 code；没有则回退到常见业务错误码 */
+  /** 优先用异常体里的业务 code；没有则回退到常见系统错误码 */
   private bizCodeFromHttpException(exception: HttpException): number {
     const body = exception.getResponse();
     if (typeof body === 'object' && body !== null) {
@@ -46,15 +49,15 @@ export class AllExceptionFilter implements ExceptionFilter {
     }
     switch (exception.getStatus()) {
       case HttpStatus.UNAUTHORIZED:
-        return 401;
+        return GlobalErrorCodes.UNAUTHORIZED.code;
       case HttpStatus.FORBIDDEN:
-        return 403;
+        return GlobalErrorCodes.FORBIDDEN.code;
       case HttpStatus.BAD_REQUEST:
-        return 400;
+        return GlobalErrorCodes.BAD_REQUEST.code;
       case HttpStatus.NOT_FOUND:
-        return 404;
+        return GlobalErrorCodes.NOT_FOUND.code;
       default:
-        return AJAX_ERROR_CODE;
+        return GlobalErrorCodes.INTERNAL_SERVER_ERROR.code;
     }
   }
 

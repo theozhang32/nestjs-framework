@@ -3,6 +3,8 @@ import { Injectable, OnModuleInit, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { GlobalErrorCodes } from '../../../common/errors/global-error-codes.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { SystemCache } from '../shared/system-cache.js';
 import { DictDataRepository } from './dict-data.repository.js';
 import { dictTypeExportColumns } from './dict.excel.js';
@@ -121,7 +123,7 @@ export class DictTypeService implements OnModuleInit {
       const row = await this.require(dictId);
       const used = await this.types.countDataByType(row.dictType);
       if (used > 0) {
-        throw new BizException(`${row.dictName}已分配,不能删除`);
+        throw new BizException(SystemErrorCodes.DICT_TYPE_ALREADY_ASSIGNED, row.dictName);
       }
       await this.types.deleteById(dictId);
       await this.cache.delDict(row.dictType);
@@ -144,7 +146,7 @@ export class DictTypeService implements OnModuleInit {
   private async require(dictId: number) {
     const row = await this.types.findById(dictId);
     if (!row) {
-      throw new BizException('字典类型不存在', 404);
+      throw new BizException(SystemErrorCodes.DICT_TYPE_NOT_EXISTS);
     }
     return row;
   }
@@ -157,7 +159,9 @@ export class DictTypeService implements OnModuleInit {
     const existing = await this.types.findByType(dictType);
     if (existing && existing.dictId !== dictId) {
       throw new BizException(
-        `${dictId == null ? '新增' : '修改'}字典「${dictName}」失败，字典类型已存在`,
+        SystemErrorCodes.DICT_TYPE_DUPLICATE,
+        dictId == null ? '新增' : '修改',
+        dictName,
       );
     }
   }
@@ -171,7 +175,7 @@ export class DictTypeService implements OnModuleInit {
         parseDateEnd(end);
       }
     } catch {
-      throw new BizException('时间格式不正确', 400);
+      throw new BizException(GlobalErrorCodes.TIME_FORMAT_INVALID);
     }
   }
 }

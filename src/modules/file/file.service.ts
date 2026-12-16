@@ -5,6 +5,7 @@ import {
   type StoredUpload,
 } from '@nestjs/storage';
 import { BizException } from '../../common/errors/biz.exception.js';
+import { FileErrorCodes } from './error-codes.js';
 import { AppConfigService } from '../../core/config/app-config.service.js';
 import {
   PROFILE_DISK,
@@ -49,9 +50,7 @@ export class FileService {
       return;
     }
     await this.disk.delete(file.key);
-    throw new BizException(
-      `文件名长度不能超过 ${MAX_ORIGINAL_NAME_LENGTH} 个字符`,
-    );
+    throw new BizException(FileErrorCodes.NAME_TOO_LONG, MAX_ORIGINAL_NAME_LENGTH);
   }
 
   /** 将已存储文件转为上传结果 */
@@ -89,10 +88,10 @@ export class FileService {
    */
   assertAllowDownload(value: string): void {
     if (!value || value.includes('..')) {
-      throw new BizException(`文件名称(${value})非法，不允许下载。`);
+      throw new BizException(FileErrorCodes.INVALID_DOWNLOAD_NAME, value);
     }
     if (!isAllowedExtension(value, DEFAULT_ALLOWED_EXTENSIONS)) {
-      throw new BizException(`文件名称(${value})非法，不允许下载。`);
+      throw new BizException(FileErrorCodes.INVALID_DOWNLOAD_NAME, value);
     }
   }
 
@@ -101,7 +100,7 @@ export class FileService {
     this.assertAllowDownload(fileName);
     const base = keyFileName(fileName);
     if (base !== fileName.replace(/\\/g, '/')) {
-      throw new BizException(`文件名称(${fileName})非法，不允许下载。`);
+      throw new BizException(FileErrorCodes.INVALID_DOWNLOAD_NAME, fileName);
     }
     return `download/${base}`;
   }
@@ -110,11 +109,11 @@ export class FileService {
   resourceKey(resource: string): string {
     this.assertAllowDownload(resource);
     if (!resource.startsWith(`${RESOURCE_PREFIX}/`)) {
-      throw new BizException(`资源文件(${resource})非法，不允许下载。`);
+      throw new BizException(FileErrorCodes.INVALID_RESOURCE, resource);
     }
     const key = stripResourcePrefix(resource);
     if (!key || key.includes('..')) {
-      throw new BizException(`资源文件(${resource})非法，不允许下载。`);
+      throw new BizException(FileErrorCodes.INVALID_RESOURCE, resource);
     }
     return key;
   }

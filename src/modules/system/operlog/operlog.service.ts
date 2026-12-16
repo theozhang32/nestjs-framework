@@ -3,6 +3,7 @@ import { Injectable, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { GlobalErrorCodes } from '../../../common/errors/global-error-codes.js';
 import type { OperLogWrite } from './oper-log.types.js';
 import { operLogExportColumns } from './operlog.excel.js';
 import { toOperLogView } from './operlog.mapper.js';
@@ -67,7 +68,7 @@ export class OperLogService {
         parseDateEnd(end);
       }
     } catch {
-      throw new BizException('时间格式不正确', 400);
+      throw new BizException(GlobalErrorCodes.TIME_FORMAT_INVALID);
     }
   }
 }

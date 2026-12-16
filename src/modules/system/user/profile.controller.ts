@@ -20,6 +20,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { FileErrorCodes } from '../../file/error-codes.js';
 import { ajaxOkSchema } from '../../../common/schemas/swagger-response.js';
 import { AJAX_SUCCESS_CODE } from '../../../common/response/ajax-result.js';
 import { AvatarUploadInterceptor } from '../../file/file.interceptors.js';
@@ -96,7 +97,7 @@ export class ProfileController {
     @CurrentUser() user: AuthUser,
   ) {
     if (!file?.key) {
-      throw new BizException('上传图片异常，请联系管理员');
+      throw new BizException(FileErrorCodes.AVATAR_UPLOAD_FAILED);
     }
     await this.fileService.assertOriginalName(file);
     const imgUrl = toResourcePath(file.key);

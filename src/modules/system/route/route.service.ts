@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { buildTreeSelect, TreeSelect } from '../../../common/tree.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { accessibleRouteTree, parentLinkProblem, RouteTreeNode } from './route-access.js';
@@ -86,7 +87,7 @@ export class RouteService {
     await this.require(routeId);
     const children = await this.routes.countChildren(routeId);
     if (children > 0) {
-      throw new BizException('存在子路由，不允许删除');
+      throw new BizException(SystemErrorCodes.ROUTE_HAS_CHILDREN);
     }
     await this.routes.deleteById(routeId);
   }
@@ -94,7 +95,7 @@ export class RouteService {
   private async require(routeId: number) {
     const route = await this.routes.findById(routeId);
     if (!route) {
-      throw new BizException('路由不存在', 404);
+      throw new BizException(SystemErrorCodes.ROUTE_NOT_EXISTS);
     }
     return route;
   }
@@ -103,10 +104,10 @@ export class RouteService {
     const component =
       input.routeType === 'page' ? (input.component?.trim() ?? '') : null;
     if (input.routeType === 'page' && !component) {
-      throw new BizException('页面路由需要填写组件');
+      throw new BizException(SystemErrorCodes.ROUTE_COMPONENT_REQUIRED);
     }
     if (input.routeType === 'link' && !/^https?:\/\//i.test(input.path)) {
-      throw new BizException('外链地址需以 http:// 或 https:// 开头');
+      throw new BizException(SystemErrorCodes.ROUTE_EXTERNAL_URL_INVALID);
     }
     const permissionId = input.permissionId ?? null;
     if (permissionId != null) {
@@ -135,11 +136,11 @@ export class RouteService {
   ) {
     const byName = await this.routes.findByName(name);
     if (byName && byName.routeId !== routeId) {
-      throw new BizException('路由名称已存在');
+      throw new BizException(SystemErrorCodes.ROUTE_NAME_DUPLICATE);
     }
     const byPath = await this.routes.findByParentPath(parentId, path);
     if (byPath && byPath.routeId !== routeId) {
-      throw new BizException('同级路由地址已存在');
+      throw new BizException(SystemErrorCodes.ROUTE_PATH_DUPLICATE);
     }
   }
 
@@ -148,18 +149,18 @@ export class RouteService {
     if (parentId !== 0) {
       const parent = await this.routes.findById(parentId);
       if (!parent) {
-        throw new BizException('上级路由不存在');
+        throw new BizException(SystemErrorCodes.ROUTE_PARENT_NOT_EXISTS);
       }
       if (parent.routeType !== 'group') {
-        throw new BizException('上级路由必须是目录');
+        throw new BizException(SystemErrorCodes.ROUTE_PARENT_MUST_BE_DIR);
       }
     }
     const problem = parentLinkProblem(routeId, parentId, parents);
     if (problem === 'cycle') {
-      throw new BizException('上级路由不能选择自己或子路由');
+      throw new BizException(SystemErrorCodes.ROUTE_PARENT_ERROR);
     }
     if (problem === 'missing') {
-      throw new BizException('上级路由不存在');
+      throw new BizException(SystemErrorCodes.ROUTE_PARENT_NOT_EXISTS);
     }
   }
 }

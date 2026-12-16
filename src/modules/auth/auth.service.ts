@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { AppConfigService } from '../../core/config/app-config.service.js';
 import { BizException } from '../../common/errors/biz.exception.js';
 import { AJAX_SUCCESS_CODE, ok } from '../../common/response/ajax-result.js';
+import { AuthErrorCodes } from './error-codes.js';
 import { ConfigService } from '../system/config/config.service.js';
 import { LogininforService } from '../system/logininfor/logininfor.service.js';
 import { PermissionService } from '../system/permission/permission.service.js';
@@ -57,7 +58,7 @@ export class AuthService {
   async login(body: LoginBody, client: { ip: string; userAgent?: string }) {
     if (!(await this.captcha.verify(body.uuid, body.code))) {
       await this.writeLoginLog(body.username, LOGIN_FAIL, '验证码错误', client);
-      throw new BizException('验证码错误', 500);
+      throw new BizException(AuthErrorCodes.CAPTCHA_INVALID);
     }
 
     const errCnt = await this.cache.getPwdErrCnt(body.username);
@@ -68,14 +69,14 @@ export class AuthService {
         '密码输入错误次数过多，账户已锁定',
         client,
       );
-      throw new BizException('密码输入错误次数过多，账户已锁定', 500);
+      throw new BizException(AuthErrorCodes.ACCOUNT_LOCKED);
     }
 
     const verified = await this.credentials.verify(body.username, body.password);
     if (!verified.ok) {
       if (verified.reason === 'disabled') {
         await this.writeLoginLog(body.username, LOGIN_FAIL, '用户已停用', client);
-        throw new BizException('用户已停用，请联系管理员', 500);
+        throw new BizException(AuthErrorCodes.USER_DISABLED);
       }
       const next = await this.bumpPwdErr(body.username);
       await this.writeLoginLog(
@@ -85,9 +86,9 @@ export class AuthService {
         client,
       );
       if (next >= this.appConfig.loginMaxRetry) {
-        throw new BizException('密码输入错误次数过多，账户已锁定', 500);
+        throw new BizException(AuthErrorCodes.ACCOUNT_LOCKED);
       }
-      throw new BizException('用户不存在/密码错误', 500);
+      throw new BizException(AuthErrorCodes.BAD_CREDENTIALS);
     }
 
     const session = await this.sessions.create({
@@ -151,13 +152,13 @@ export class AuthService {
   async register(body: RegisterBody): Promise<void> {
     const enabled = await this.configs.valueByKey('sys.account.registerUser');
     if (enabled !== 'true') {
-      throw new BizException('当前系统没有开启注册功能！', 500);
+      throw new BizException(AuthErrorCodes.REGISTER_DISABLED);
     }
     if (body.password !== body.confirmPassword) {
-      throw new BizException('两次输入的密码不一致', 500);
+      throw new BizException(AuthErrorCodes.PASSWORD_MISMATCH);
     }
     if (!(await this.captcha.verify(body.uuid, body.code))) {
-      throw new BizException('验证码错误', 500);
+      throw new BizException(AuthErrorCodes.CAPTCHA_INVALID);
     }
     await this.users.register(body.username, body.password);
   }
@@ -166,11 +167,11 @@ export class AuthService {
   async unlockScreen(user: AuthUser, body: UnlockScreenBody): Promise<void> {
     const credential = await this.users.findCredential(user.userName);
     if (!credential) {
-      throw new BizException('服务器超时，请重新登录', 500);
+      throw new BizException(AuthErrorCodes.SESSION_EXPIRED);
     }
     const ok = await this.credentials.matches(body.password, credential.password);
     if (!ok) {
-      throw new BizException('密码错误，请重新输入', 500);
+      throw new BizException(AuthErrorCodes.PASSWORD_WRONG);
     }
   }
 

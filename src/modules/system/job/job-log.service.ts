@@ -2,6 +2,8 @@ import { Injectable, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { GlobalErrorCodes } from '../../../common/errors/global-error-codes.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { jobLogExportColumns } from './job-log.excel.js';
 import { toJobLogView, type JobLogView } from './job-log.mapper.js';
 import { JobLogRepository } from './job-log.repository.js';
@@ -40,7 +42,7 @@ export class JobLogService {
   async findOne(jobLogId: number): Promise<JobLogView> {
     const log = await this.logs.findById(jobLogId);
     if (!log) {
-      throw new BizException('调度日志不存在', 404);
+      throw new BizException(SystemErrorCodes.JOB_LOG_NOT_EXISTS);
     }
     return toJobLogView(log);
   }
@@ -64,7 +66,7 @@ export class JobLogService {
         parseDateEnd(end);
       }
     } catch {
-      throw new BizException('时间格式不正确', 400);
+      throw new BizException(GlobalErrorCodes.TIME_FORMAT_INVALID);
     }
   }
 }

@@ -2,6 +2,8 @@ import { Injectable, StreamableFile } from '@nestjs/common';
 import { formatDateTime, parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { GlobalErrorCodes } from '../../../common/errors/global-error-codes.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { AJAX_SUCCESS_CODE } from '../../../common/response/ajax-result.js';
 import {
   buildTreeSelect,
@@ -242,7 +244,7 @@ export class RoleService {
       operatorName: operator.userName,
     });
     if (!saved) {
-      throw new BizException('角色不存在', 404);
+      throw new BizException(SystemErrorCodes.ROLE_NOT_EXISTS);
     }
   }
 
@@ -254,7 +256,7 @@ export class RoleService {
       this.assertOperable(role.isRoot);
       const used = await this.roles.countUsers(roleId);
       if (used > 0) {
-        throw new BizException(`${role.roleName}已分配,不能删除`);
+        throw new BizException(SystemErrorCodes.ROLE_ALREADY_ASSIGNED, role.roleName);
       }
     }
     await this.roles.softDelete(roleIds, operator.userName);
@@ -303,10 +305,10 @@ export class RoleService {
     const unique = [...new Set(roleIds)];
     const roles = await this.roles.findByIds(unique);
     if (roles.length !== unique.length) {
-      throw new BizException('角色不存在或已删除');
+      throw new BizException(SystemErrorCodes.ROLE_NOT_EXISTS_OR_DELETED);
     }
     if (roles.some((role) => role.isRoot === 1) && !isRootActor(operator)) {
-      throw new BizException('不允许分配超级管理员角色');
+      throw new BizException(SystemErrorCodes.ROLE_ADMIN_ASSIGN_DENIED);
     }
     for (const role of roles) {
       if (role.isRoot === 1) {
@@ -322,10 +324,10 @@ export class RoleService {
     permission: string,
   ) {
     if (!dataScopeWithinActor(operator, role.dataScope, permission)) {
-      throw new BizException('不允许分配超出自身的数据权限');
+      throw new BizException(SystemErrorCodes.ROLE_DATA_SCOPE_OVER);
     }
     if (!grantsWithinActor(operator, this.enabledPermissionCodes(role))) {
-      throw new BizException('不允许分配超出自身的权限');
+      throw new BizException(SystemErrorCodes.ROLE_PERM_OVER);
     }
     if (role.dataScope === DATA_SCOPE_CUSTOM) {
       await this.assertDeptsInScope(
@@ -350,7 +352,7 @@ export class RoleService {
     }
     const role = await this.roles.findById(roleId);
     if (!role || !(await this.roleWithinActor(role, operator, permission))) {
-      throw new BizException('没有权限访问角色数据！');
+      throw new BizException(SystemErrorCodes.ROLE_NO_ACCESS);
     }
   }
 
@@ -411,14 +413,14 @@ export class RoleService {
   private async require(roleId: number) {
     const role = await this.roles.findById(roleId);
     if (!role) {
-      throw new BizException('角色不存在', 404);
+      throw new BizException(SystemErrorCodes.ROLE_NOT_EXISTS);
     }
     return role;
   }
 
   private assertOperable(isRoot: number): void {
     if (isRoot === 1) {
-      throw new BizException('不允许操作超级管理员角色');
+      throw new BizException(SystemErrorCodes.ROLE_ADMIN_OPERATE_DENIED);
     }
   }
 
@@ -429,11 +431,11 @@ export class RoleService {
   ) {
     const byName = await this.roles.findByName(roleName);
     if (byName && byName.roleId !== roleId) {
-      throw new BizException(`角色名称「${roleName}」已存在`);
+      throw new BizException(SystemErrorCodes.ROLE_NAME_DUPLICATE, roleName);
     }
     const byKey = await this.roles.findByKey(roleKey);
     if (byKey && byKey.roleId !== roleId) {
-      throw new BizException(`角色编码「${roleKey}」已存在`);
+      throw new BizException(SystemErrorCodes.ROLE_KEY_DUPLICATE, roleKey);
     }
   }
 
@@ -445,16 +447,16 @@ export class RoleService {
     permission: string,
   ) {
     if (!dataScopeWithinActor(operator, dataScope, permission)) {
-      throw new BizException('不允许分配超出自身的数据权限');
+      throw new BizException(SystemErrorCodes.ROLE_DATA_SCOPE_OVER);
     }
     const unique = [...new Set(permissionIds)];
     const found =
       unique.length === 0 ? [] : await this.permissions.findByIds(unique);
     if (found.length !== unique.length) {
-      throw new BizException('权限不存在');
+      throw new BizException(SystemErrorCodes.PERMISSION_NOT_EXISTS);
     }
     if (!grantsWithinActor(operator, found.map((item) => item.code))) {
-      throw new BizException('不允许分配超出自身的权限');
+      throw new BizException(SystemErrorCodes.ROLE_PERM_OVER);
     }
     if (dataScope === DATA_SCOPE_CUSTOM) {
       await this.assertDeptsInScope(deptIds, operator, permission);
@@ -472,7 +474,7 @@ export class RoleService {
     }
     const found = await this.depts.findByIds(unique);
     if (found.length !== unique.length) {
-      throw new BizException('部门不存在或已删除');
+      throw new BizException(SystemErrorCodes.DEPT_NOT_EXISTS_OR_DELETED);
     }
     if (isRootActor(operator)) {
       return;
@@ -484,7 +486,7 @@ export class RoleService {
     for (const deptId of unique) {
       const row = await this.depts.findScoped(deptId, scope);
       if (!row) {
-        throw new BizException('没有权限访问部门数据！');
+        throw new BizException(SystemErrorCodes.DEPT_NO_ACCESS);
       }
     }
   }
@@ -503,7 +505,7 @@ export class RoleService {
       userDataScope(operator, permission),
     );
     if (visible.length !== unique.length) {
-      throw new BizException('没有权限访问用户数据！');
+      throw new BizException(SystemErrorCodes.USER_NO_ACCESS);
     }
   }
 
@@ -511,7 +513,7 @@ export class RoleService {
     const unique = [...new Set(userIds)];
     const found = await this.roles.countExistingUsers(unique);
     if (found !== unique.length) {
-      throw new BizException('用户不存在或已删除');
+      throw new BizException(SystemErrorCodes.USER_NOT_EXISTS_OR_DELETED);
     }
   }
 
@@ -524,7 +526,7 @@ export class RoleService {
         parseDateEnd(end);
       }
     } catch {
-      throw new BizException('时间格式不正确', 400);
+      throw new BizException(GlobalErrorCodes.TIME_FORMAT_INVALID);
     }
   }
 }

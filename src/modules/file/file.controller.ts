@@ -22,6 +22,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { BizException } from '../../common/errors/biz.exception.js';
+import { FileErrorCodes } from './error-codes.js';
 import { AJAX_SUCCESS_CODE } from '../../common/response/ajax-result.js';
 import {
   downloadQuerySchema,
@@ -58,7 +59,7 @@ export class FileController {
   })
   async upload(@UploadedFile() file: StoredUpload | undefined) {
     if (!file?.key) {
-      throw new BizException('上传文件不能为空');
+      throw new BizException(FileErrorCodes.EMPTY_UPLOAD);
     }
     await this.fileService.assertOriginalName(file);
     const result = this.fileService.toUploadResult(file);
@@ -81,7 +82,7 @@ export class FileController {
   })
   async uploadMany(@UploadedFiles() files: StoredUpload[] | undefined) {
     if (!files?.length) {
-      throw new BizException('上传文件不能为空');
+      throw new BizException(FileErrorCodes.EMPTY_UPLOAD);
     }
     for (const file of files) {
       await this.fileService.assertOriginalName(file);

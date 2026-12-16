@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import {
   resolvePermissionCodes,
   resolveRolePermissionCodes,
@@ -65,7 +66,7 @@ export class PermissionService {
   async create(input: CreatePermission): Promise<void> {
     const existing = await this.permissions.findByCode(input.code);
     if (existing) {
-      throw new BizException('权限码已存在');
+      throw new BizException(SystemErrorCodes.PERMISSION_CODE_DUPLICATE);
     }
     await this.permissions.add(input);
   }
@@ -76,7 +77,7 @@ export class PermissionService {
     if (input.code !== current.code) {
       const existing = await this.permissions.findByCode(input.code);
       if (existing && existing.permissionId !== input.permissionId) {
-        throw new BizException('权限码已存在');
+        throw new BizException(SystemErrorCodes.PERMISSION_CODE_DUPLICATE);
       }
     }
     await this.permissions.update(input.permissionId, input);
@@ -88,7 +89,7 @@ export class PermissionService {
       const permission = await this.require(permissionId);
       const used = await this.permissions.countRoutes(permissionId);
       if (used > 0) {
-        throw new BizException(`权限「${permission.name}」已分配给路由，不能删除`);
+        throw new BizException(SystemErrorCodes.PERMISSION_ASSIGNED_TO_ROUTE, permission.name);
       }
     }
     await this.permissions.deleteByIds(permissionIds);
@@ -97,7 +98,7 @@ export class PermissionService {
   private async require(permissionId: number) {
     const permission = await this.permissions.findById(permissionId);
     if (!permission) {
-      throw new BizException('权限不存在', 404);
+      throw new BizException(SystemErrorCodes.PERMISSION_NOT_EXISTS);
     }
     return permission;
   }

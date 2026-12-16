@@ -1,6 +1,8 @@
+import { GlobalErrorCodes } from '../errors/global-error-codes.js';
+
 /** 统一响应业务码：成功为 0；失败填业务错误码（不是 HTTP 状态码） */
-export const AJAX_SUCCESS_CODE = 0;
-export const AJAX_ERROR_CODE = 500;
+export const AJAX_SUCCESS_CODE = GlobalErrorCodes.SUCCESS.code;
+export const AJAX_ERROR_CODE = GlobalErrorCodes.INTERNAL_SERVER_ERROR.code;
 
 export interface AjaxResult<T = unknown> {
   code: number;

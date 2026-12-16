@@ -3,6 +3,8 @@ import { Injectable, OnModuleInit, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { GlobalErrorCodes } from '../../../common/errors/global-error-codes.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { SystemCache } from '../shared/system-cache.js';
 import { configExportColumns } from './config.excel.js';
 import { toConfigView, ConfigView } from './config.mapper.js';
@@ -107,7 +109,7 @@ export class ConfigService implements OnModuleInit {
     for (const configId of configIds) {
       const config = await this.require(configId);
       if (config.configType === 'Y') {
-        throw new BizException(`内置参数【${config.configKey}】不能删除 `);
+        throw new BizException(SystemErrorCodes.CONFIG_BUILTIN_DELETE_DENIED, config.configKey);
       }
       await this.configs.deleteById(configId);
       await this.cache.delConfig(config.configKey);
@@ -125,7 +127,7 @@ export class ConfigService implements OnModuleInit {
   private async require(configId: number) {
     const config = await this.configs.findById(configId);
     if (!config) {
-      throw new BizException('参数不存在', 404);
+      throw new BizException(SystemErrorCodes.CONFIG_NOT_EXISTS);
     }
     return config;
   }
@@ -138,7 +140,9 @@ export class ConfigService implements OnModuleInit {
     const existing = await this.configs.findByKey(configKey);
     if (existing && existing.configId !== configId) {
       throw new BizException(
-        `${configId == null ? '新增' : '修改'}参数「${configName}」失败，参数键名已存在`,
+        SystemErrorCodes.CONFIG_KEY_DUPLICATE,
+        configId == null ? '新增' : '修改',
+        configName,
       );
     }
   }
@@ -152,7 +156,7 @@ export class ConfigService implements OnModuleInit {
         parseDateEnd(end);
       }
     } catch {
-      throw new BizException('时间格式不正确', 400);
+      throw new BizException(GlobalErrorCodes.TIME_FORMAT_INVALID);
     }
   }
 }

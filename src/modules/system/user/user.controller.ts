@@ -22,6 +22,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import { idListSchema, idSchema } from '../../../common/schemas/ids.js';
 import {
   ajaxOkSchema,
@@ -106,7 +107,7 @@ export class UserController {
     @CurrentUser() user: AuthUser,
   ) {
     if (!file?.buffer?.length) {
-      throw new BizException('导入用户数据不能为空！');
+      throw new BizException(SystemErrorCodes.USER_IMPORT_EMPTY);
     }
     const message = await this.users.importUsers(
       { buffer: file.buffer },

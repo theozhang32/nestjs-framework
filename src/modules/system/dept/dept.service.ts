@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemErrorCodes } from '../error-codes.js';
 import {
   deptDataScope,
   isRootActor,
@@ -77,9 +78,7 @@ export class DeptService {
     await this.checkDeptDataScope(input.deptId, operator, DEPT_EDIT_PERMISSION);
     const current = await this.require(input.deptId);
     if (input.parentId === input.deptId) {
-      throw new BizException(
-        `修改部门「${input.deptName}」失败，上级部门不能是自己`,
-      );
+      throw new BizException(SystemErrorCodes.DEPT_PARENT_SELF, input.deptName);
     }
     if (input.parentId > 0) {
       await this.checkDeptDataScope(input.parentId, operator, DEPT_EDIT_PERMISSION);
@@ -90,7 +89,7 @@ export class DeptService {
       input.status === STATUS_DISABLED &&
       (await this.depts.countNormalChildren(input.deptId)) > 0
     ) {
-      throw new BizException('该部门包含未停用的子部门！');
+      throw new BizException(SystemErrorCodes.DEPT_HAS_ENABLED_CHILDREN);
     }
 
     const oldAncestors = current.ancestors;
@@ -134,10 +133,10 @@ export class DeptService {
     await this.checkDeptDataScope(deptId, operator, DEPT_REMOVE_PERMISSION);
     await this.require(deptId);
     if ((await this.depts.countChildren(deptId)) > 0) {
-      throw new BizException('存在下级部门,不允许删除', 601);
+      throw new BizException(SystemErrorCodes.DEPT_HAS_CHILDREN);
     }
     if ((await this.depts.countUsers(deptId)) > 0) {
-      throw new BizException('部门存在用户,不允许删除', 601);
+      throw new BizException(SystemErrorCodes.DEPT_HAS_USERS);
     }
     await this.depts.softDelete(deptId);
   }
@@ -154,14 +153,14 @@ export class DeptService {
     const scope = deptDataScope(operator, permission);
     const row = await this.depts.findScoped(deptId, scope);
     if (!row) {
-      throw new BizException('没有权限访问部门数据！');
+      throw new BizException(SystemErrorCodes.DEPT_NO_ACCESS);
     }
   }
 
   private async require(deptId: number) {
     const dept = await this.depts.findById(deptId);
     if (!dept) {
-      throw new BizException('部门不存在', 404);
+      throw new BizException(SystemErrorCodes.DEPT_NOT_EXISTS);
     }
     return dept;
   }
@@ -175,10 +174,10 @@ export class DeptService {
     }
     const parent = await this.depts.findById(parentId);
     if (!parent) {
-      throw new BizException('上级部门不存在', 404);
+      throw new BizException(SystemErrorCodes.DEPT_PARENT_NOT_EXISTS);
     }
     if (requireEnabled && parent.status !== STATUS_NORMAL) {
-      throw new BizException('部门停用，不允许新增');
+      throw new BizException(SystemErrorCodes.DEPT_PARENT_DISABLED);
     }
     return `${parent.ancestors},${parent.deptId}`;
   }
@@ -191,7 +190,9 @@ export class DeptService {
     const existing = await this.depts.findByName(deptName, parentId);
     if (existing && existing.deptId !== deptId) {
       throw new BizException(
-        `${deptId == null ? '新增' : '修改'}部门「${deptName}」失败，部门名称已存在`,
+        SystemErrorCodes.DEPT_NAME_DUPLICATE,
+        deptId == null ? '新增' : '修改',
+        deptName,
       );
     }
   }
@@ -202,10 +203,10 @@ export class DeptService {
     }
     const parent = await this.depts.findById(parentId);
     if (!parent) {
-      throw new BizException('上级部门不存在', 404);
+      throw new BizException(SystemErrorCodes.DEPT_PARENT_NOT_EXISTS);
     }
     if (parent.ancestors.split(',').includes(String(deptId))) {
-      throw new BizException('上级部门不能是自己的子部门');
+      throw new BizException(SystemErrorCodes.DEPT_PARENT_IS_CHILD);
     }
   }
 }
