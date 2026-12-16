@@ -12,7 +12,13 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { idListSchema, idSchema } from '../../common/schemas/ids.js';
+import {
+  ajaxOkSchema,
+  ajaxResultSchema,
+  tableResultSchema,
+} from '../../common/schemas/swagger-response.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { RequirePerm } from '../auth/require-perm.js';
 import { OperLog } from '../system/operlog/oper-log.decorator.js';
@@ -23,7 +29,10 @@ import {
   markReadAllSchema,
   markReadSchema,
   noticeListQuerySchema,
+  noticeReadUserViewSchema,
   noticeReadUsersQuerySchema,
+  noticeTopResultSchema,
+  noticeViewSchema,
   updateNoticeSchema,
   type CreateNotice,
   type MarkRead,
@@ -33,22 +42,35 @@ import {
   type UpdateNotice,
 } from './notice.schemas.js';
 
+@ApiTags('通知公告')
 @Controller('system/notice')
 export class NoticeController {
   constructor(private readonly notices: NoticeService) {}
 
+  @ApiOperation({ summary: '分页查询通知公告列表' })
+  @ApiOkResponse({
+    description: '返回通知公告分页列表',
+    standardSchema: tableResultSchema(noticeViewSchema),
+  })
   @RequirePerm('system:notice:list')
   @Get('list')
   list(@Query({ schema: noticeListQuerySchema }) query: NoticeListQuery) {
     return this.notices.list(query);
   }
 
+  @ApiOperation({ summary: '查询顶部通知公告' })
+  @ApiOkResponse({
+    description: '返回顶部通知及未读数',
+    standardSchema: noticeTopResultSchema,
+  })
   @Can.Anyone()
   @Get('listTop')
   listTop(@CurrentUser() user: AuthUser) {
     return this.notices.listTop(user.userId);
   }
 
+  @ApiOperation({ summary: '标记通知已读' })
+  @ApiOkResponse({ description: '操作成功', standardSchema: ajaxOkSchema })
   @Can.Anyone()
   @Post('markRead')
   @HttpCode(HttpStatus.OK)
@@ -59,6 +81,8 @@ export class NoticeController {
     return this.notices.markRead(query.noticeId, user.userId);
   }
 
+  @ApiOperation({ summary: '批量标记通知已读' })
+  @ApiOkResponse({ description: '操作成功', standardSchema: ajaxOkSchema })
   @Can.Anyone()
   @Post('markReadAll')
   @HttpCode(HttpStatus.OK)
@@ -69,6 +93,11 @@ export class NoticeController {
     return this.notices.markReadAll(query.ids, user.userId);
   }
 
+  @ApiOperation({ summary: '分页查询已读用户' })
+  @ApiOkResponse({
+    description: '返回已读用户分页列表',
+    standardSchema: tableResultSchema(noticeReadUserViewSchema),
+  })
   @RequirePerm('system:notice:list')
   @Get('readUsers/list')
   listReadUsers(
@@ -78,12 +107,19 @@ export class NoticeController {
     return this.notices.listReadUsers(query);
   }
 
+  @ApiOperation({ summary: '查询通知公告详情' })
+  @ApiOkResponse({
+    description: '返回通知公告详情',
+    standardSchema: ajaxResultSchema(noticeViewSchema),
+  })
   @Can.Anyone()
   @Get(':noticeId')
   findOne(@Param('noticeId', { schema: idSchema }) noticeId: number) {
     return this.notices.findOne(noticeId);
   }
 
+  @ApiOperation({ summary: '新增通知公告' })
+  @ApiOkResponse({ description: '操作成功', standardSchema: ajaxOkSchema })
   @OperLog({ title: '通知公告', businessType: BusinessType.INSERT })
   @RequirePerm('system:notice:add')
   @Post()
@@ -95,6 +131,8 @@ export class NoticeController {
     return this.notices.create(body, user.userName);
   }
 
+  @ApiOperation({ summary: '修改通知公告' })
+  @ApiOkResponse({ description: '操作成功', standardSchema: ajaxOkSchema })
   @OperLog({ title: '通知公告', businessType: BusinessType.UPDATE })
   @RequirePerm('system:notice:edit')
   @Put()
@@ -105,6 +143,8 @@ export class NoticeController {
     return this.notices.update(body, user.userName);
   }
 
+  @ApiOperation({ summary: '删除通知公告' })
+  @ApiOkResponse({ description: '操作成功', standardSchema: ajaxOkSchema })
   @OperLog({ title: '通知公告', businessType: BusinessType.DELETE })
   @RequirePerm('system:notice:remove')
   @Delete(':noticeIds')

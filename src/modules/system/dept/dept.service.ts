@@ -25,12 +25,14 @@ const DEPT_REMOVE_PERMISSION = 'system:dept:remove';
 export class DeptService {
   constructor(private readonly depts: DeptRepository) {}
 
+  /** 查询当前操作者可见的部门列表。 */
   async list(query: DeptListQuery, operator: ScopeActor): Promise<DeptView[]> {
     const scope = deptDataScope(operator, DEPT_LIST_PERMISSION);
     const rows = await this.depts.findList(query, scope);
     return rows.map(toDeptView);
   }
 
+  /** 查询部门列表，排除指定部门及其下级。 */
   async listExclude(deptId: number, operator: ScopeActor): Promise<DeptView[]> {
     const scope = deptDataScope(operator, DEPT_LIST_PERMISSION);
     const rows = await this.depts.findList({}, scope);
@@ -44,11 +46,13 @@ export class DeptService {
       .map(toDeptView);
   }
 
+  /** 查询部门详情。 */
   async findOne(deptId: number, operator: ScopeActor): Promise<DeptView> {
     await this.checkDeptDataScope(deptId, operator, DEPT_QUERY_PERMISSION);
     return toDeptView(await this.require(deptId));
   }
 
+  /** 新增部门。 */
   async create(input: CreateDept, operator: ScopeActor): Promise<void> {
     if (input.parentId > 0) {
       await this.checkDeptDataScope(input.parentId, operator, DEPT_ADD_PERMISSION);
@@ -68,6 +72,7 @@ export class DeptService {
     });
   }
 
+  /** 修改部门，并同步子部门祖级。 */
   async update(input: UpdateDept, operator: ScopeActor): Promise<void> {
     await this.checkDeptDataScope(input.deptId, operator, DEPT_EDIT_PERMISSION);
     const current = await this.require(input.deptId);
@@ -115,6 +120,7 @@ export class DeptService {
     }
   }
 
+  /** 批量保存部门显示顺序。 */
   async updateSort(pairs: UpdateDeptSort, operator: ScopeActor): Promise<void> {
     for (const pair of pairs) {
       await this.checkDeptDataScope(pair.deptId, operator, DEPT_EDIT_PERMISSION);
@@ -123,6 +129,7 @@ export class DeptService {
     await this.depts.updateOrders(pairs);
   }
 
+  /** 删除部门。 */
   async remove(deptId: number, operator: ScopeActor): Promise<void> {
     await this.checkDeptDataScope(deptId, operator, DEPT_REMOVE_PERMISSION);
     await this.require(deptId);

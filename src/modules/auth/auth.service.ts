@@ -43,6 +43,7 @@ export class AuthService {
     this.jwtVerifier = new JwtVerifier({ key: this.appConfig.jwtSecret });
   }
 
+  /** 生成验证码图片 */
   async captchaImage() {
     const image = await this.captcha.create();
     return {
@@ -52,6 +53,7 @@ export class AuthService {
     };
   }
 
+  /** 校验验证码与口令并签发访问令牌 */
   async login(body: LoginBody, client: { ip: string; userAgent?: string }) {
     if (!(await this.captcha.verify(body.uuid, body.code))) {
       await this.writeLoginLog(body.username, LOGIN_FAIL, '验证码错误', client);
@@ -145,6 +147,7 @@ export class AuthService {
     }
   }
 
+  /** 注册新用户 */
   async register(body: RegisterBody): Promise<void> {
     const enabled = await this.configs.valueByKey('sys.account.registerUser');
     if (enabled !== 'true') {
@@ -159,6 +162,7 @@ export class AuthService {
     await this.users.register(body.username, body.password);
   }
 
+  /** 校验当前用户密码以解锁屏幕 */
   async unlockScreen(user: AuthUser, body: UnlockScreenBody): Promise<void> {
     const credential = await this.users.findCredential(user.userName);
     if (!credential) {
@@ -170,6 +174,7 @@ export class AuthService {
     }
   }
 
+  /** 获取当前用户、角色与权限 */
   async getInfo(user: AuthUser) {
     const full = await this.users.findByUserName(user.userName);
     const roleKeys = await this.roles.roleKeysForUser(user.userId);
@@ -196,6 +201,7 @@ export class AuthService {
     };
   }
 
+  /** 获取当前用户可访问的前端路由 */
   async getRouters(user: AuthUser) {
     const tree = await this.routes.accessibleTree(user.userId);
     return ok(toRouterVos(tree));

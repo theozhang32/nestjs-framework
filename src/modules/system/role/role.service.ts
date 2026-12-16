@@ -54,6 +54,7 @@ export class RoleService {
     private readonly users: UserRepository,
   ) {}
 
+  /** 按条件分页查询角色。 */
   async list(query: RoleListQuery, operator: ScopeActor) {
     this.assertRange(query.beginTime, query.endTime);
     const matched = await this.roles.findMatching(query);
@@ -65,6 +66,7 @@ export class RoleService {
     return { rows: page.map((role) => toRoleView(role)), total: visible.length };
   }
 
+  /** 按当前筛选导出角色 Excel。 */
   async export(
     query: RoleListQuery,
     operator: ScopeActor,
@@ -82,11 +84,13 @@ export class RoleService {
     return excelFile(buffer, '角色数据.xlsx');
   }
 
+  /** 查询全部未删除角色，供下拉使用。 */
   async options(): Promise<RoleView[]> {
     const rows = await this.roles.findAllExisting();
     return rows.map((role) => toRoleView(role));
   }
 
+  /** 查询角色详情。 */
   async findOne(roleId: number, operator: ScopeActor): Promise<RoleView> {
     await this.checkRoleDataScope(roleId, operator, ROLE_QUERY_PERMISSION);
     return toRoleView(await this.require(roleId), true);
@@ -122,6 +126,7 @@ export class RoleService {
       }));
   }
 
+  /** 分页查询已分配该角色的用户。 */
   async allocatedUsers(query: AllocatedUserQuery, operator: ScopeActor) {
     await this.checkRoleDataScope(query.roleId, operator, ROLE_LIST_PERMISSION);
     const scope = userDataScope(operator, ROLE_LIST_PERMISSION);
@@ -129,6 +134,7 @@ export class RoleService {
     return { rows: rows.map(toAllocatedUser), total };
   }
 
+  /** 分页查询未分配该角色的用户。 */
   async unallocatedUsers(query: AllocatedUserQuery, operator: ScopeActor) {
     await this.checkRoleDataScope(query.roleId, operator, ROLE_LIST_PERMISSION);
     const scope = userDataScope(operator, ROLE_LIST_PERMISSION);
@@ -136,6 +142,7 @@ export class RoleService {
     return { rows: rows.map(toAllocatedUser), total };
   }
 
+  /** 查询角色数据权限对应的部门树及已选节点。 */
   async deptTree(roleId: number): Promise<{
     code: number;
     msg: string;
@@ -168,6 +175,7 @@ export class RoleService {
     };
   }
 
+  /** 新增角色。 */
   async create(input: CreateRole, operator: ScopeActor): Promise<void> {
     await this.assertGrant(
       input.permissionIds,
@@ -184,6 +192,7 @@ export class RoleService {
     });
   }
 
+  /** 修改角色。 */
   async update(input: UpdateRole, operator: ScopeActor): Promise<void> {
     await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const current = await this.require(input.roleId);
@@ -207,6 +216,7 @@ export class RoleService {
     });
   }
 
+  /** 修改角色启用状态。 */
   async changeStatus(input: RoleStatus, operator: ScopeActor): Promise<void> {
     await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const current = await this.require(input.roleId);
@@ -218,6 +228,7 @@ export class RoleService {
     );
   }
 
+  /** 修改角色数据权限范围。 */
   async authDataScope(input: RoleDataScope, operator: ScopeActor): Promise<void> {
     await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const current = await this.require(input.roleId);
@@ -235,6 +246,7 @@ export class RoleService {
     }
   }
 
+  /** 删除角色。 */
   async remove(roleIds: number[], operator: ScopeActor): Promise<void> {
     for (const roleId of roleIds) {
       await this.checkRoleDataScope(roleId, operator, ROLE_REMOVE_PERMISSION);
@@ -248,6 +260,7 @@ export class RoleService {
     await this.roles.softDelete(roleIds, operator.userName);
   }
 
+  /** 取消单个用户的角色授权。 */
   async cancelAuth(input: CancelAuth, operator: ScopeActor): Promise<void> {
     await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const role = await this.require(input.roleId);
@@ -256,6 +269,7 @@ export class RoleService {
     await this.roles.cancelUser(input.roleId, input.userId);
   }
 
+  /** 批量取消用户的角色授权。 */
   async cancelAuthAll(input: BatchAuth, operator: ScopeActor): Promise<void> {
     await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const role = await this.require(input.roleId);
@@ -264,6 +278,7 @@ export class RoleService {
     await this.roles.cancelUsers(input.roleId, input.userIds);
   }
 
+  /** 批量为用户授予角色。 */
   async grantAuth(input: BatchAuth, operator: ScopeActor): Promise<void> {
     await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const role = await this.require(input.roleId);

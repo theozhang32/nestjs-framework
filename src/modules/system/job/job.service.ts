@@ -23,11 +23,13 @@ export class JobService {
     private readonly tasks: JobTaskRegistry,
   ) {}
 
+  /** 分页查询定时任务。 */
   async list(query: JobListQuery) {
     const [rows, total] = await this.jobs.findPage(query);
     return { rows: rows.map(toJobView), total };
   }
 
+  /** 导出定时任务。 */
   async export(query: JobListQuery): Promise<StreamableFile> {
     const [rows] = await this.jobs.findPage({
       ...query,
@@ -42,10 +44,12 @@ export class JobService {
     return excelFile(buffer, '定时任务.xlsx');
   }
 
+  /** 查询定时任务详情。 */
   async findOne(jobId: number): Promise<JobView> {
     return toJobView(await this.require(jobId));
   }
 
+  /** 新增定时任务。 */
   async create(input: CreateJob, operatorName = ''): Promise<void> {
     this.assertJob(input, '新增');
     const job = await this.jobs.add({
@@ -62,6 +66,7 @@ export class JobService {
     this.scheduler.sync(job);
   }
 
+  /** 修改定时任务。 */
   async update(input: UpdateJob, operatorName = ''): Promise<void> {
     this.assertJob(input, '修改');
     await this.require(input.jobId);
@@ -82,6 +87,7 @@ export class JobService {
     this.scheduler.sync(job);
   }
 
+  /** 修改任务状态。 */
   async changeStatus(
     jobId: number,
     status: '0' | '1',
@@ -92,6 +98,7 @@ export class JobService {
     this.scheduler.sync(updated);
   }
 
+  /** 立即执行一次。 */
   async run(jobId: number): Promise<void> {
     const job = await this.jobs.findById(jobId);
     if (!job || !nextFireTime(job.cronExpression)) {
@@ -100,6 +107,7 @@ export class JobService {
     await this.runner.execute(job);
   }
 
+  /** 删除定时任务。 */
   async remove(jobIds: number[]): Promise<void> {
     for (const jobId of jobIds) {
       await this.require(jobId);

@@ -20,6 +20,7 @@ export class CaptchaService {
     private readonly configs: ConfigService,
   ) {}
 
+  /** 判断验证码是否开启 */
   async isEnabled(): Promise<boolean> {
     const fromDb = await this.configs.valueByKey('sys.account.captchaEnabled');
     if (fromDb === 'true' || fromDb === 'false') {
@@ -28,6 +29,7 @@ export class CaptchaService {
     return this.appConfig.captchaEnabled;
   }
 
+  /** 生成算术验证码并写入缓存 */
   async create(): Promise<CaptchaImage> {
     const enabled = await this.isEnabled();
     if (!enabled) {
@@ -44,6 +46,7 @@ export class CaptchaService {
     return { captchaEnabled: true, uuid, img };
   }
 
+  /** 校验验证码，通过后立即失效 */
   async verify(uuid: string, code: string): Promise<boolean> {
     if (!(await this.isEnabled())) {
       return true;

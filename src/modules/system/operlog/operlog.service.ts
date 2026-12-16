@@ -18,12 +18,14 @@ export class OperLogService {
     private readonly logs: OperLogRepository,
   ) {}
 
+  /** 分页查询操作日志。 */
   async list(query: OperLogListQuery) {
     this.assertRange(query.beginTime, query.endTime);
     const [rows, total] = await this.logs.findPage(query);
     return { rows: rows.map(toOperLogView), total };
   }
 
+  /** 导出操作日志。 */
   async export(query: OperLogListQuery): Promise<StreamableFile> {
     this.assertRange(query.beginTime, query.endTime);
     const [rows] = await this.logs.findPage({
@@ -39,10 +41,12 @@ export class OperLogService {
     return excelFile(buffer, '操作日志.xlsx');
   }
 
+  /** 删除操作日志。 */
   async remove(operIds: number[]): Promise<void> {
     await this.logs.deleteByIds(operIds);
   }
 
+  /** 清空操作日志。 */
   async clean(): Promise<void> {
     await this.logs.clean();
   }

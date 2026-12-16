@@ -14,11 +14,22 @@ import {
 } from '@nestjs/common';
 import type { NodeRequest, NodeResponse } from '@nestjs/platform-node';
 import { serveFile, type StoredUpload } from '@nestjs/storage';
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { BizException } from '../../common/errors/biz.exception.js';
 import { AJAX_SUCCESS_CODE } from '../../common/response/ajax-result.js';
 import {
   downloadQuerySchema,
   downloadResourceQuerySchema,
+  fileUploadBodyOpenApi,
+  fileUploadResultSchema,
+  filesUploadBodyOpenApi,
+  filesUploadResultSchema,
   type DownloadQuery,
   type DownloadResourceQuery,
 } from './file.schemas.js';
@@ -29,6 +40,7 @@ import {
 } from './file.interceptors.js';
 import { FileService } from './file.service.js';
 
+@ApiTags('文件')
 @Controller('file')
 @Can.Anyone()
 export class FileController {
@@ -37,6 +49,13 @@ export class FileController {
   @Post('upload')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(FileUploadInterceptor())
+  @ApiOperation({ summary: '上传文件' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ description: '单文件上传', schema: fileUploadBodyOpenApi })
+  @ApiOkResponse({
+    description: '上传文件',
+    standardSchema: fileUploadResultSchema,
+  })
   async upload(@UploadedFile() file: StoredUpload | undefined) {
     if (!file?.key) {
       throw new BizException('上传文件不能为空');
@@ -53,6 +72,13 @@ export class FileController {
   @Post('uploads')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(FileUploadsInterceptor())
+  @ApiOperation({ summary: '批量上传文件' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ description: '多文件上传', schema: filesUploadBodyOpenApi })
+  @ApiOkResponse({
+    description: '批量上传文件',
+    standardSchema: filesUploadResultSchema,
+  })
   async uploadMany(@UploadedFiles() files: StoredUpload[] | undefined) {
     if (!files?.length) {
       throw new BizException('上传文件不能为空');
@@ -69,6 +95,8 @@ export class FileController {
   }
 
   @Get('download')
+  @ApiOperation({ summary: '下载文件' })
+  @ApiOkResponse({ description: '下载文件流' })
   async download(
     @Query({ schema: downloadQuerySchema }) query: DownloadQuery,
     @Req() req: NodeRequest,
@@ -92,6 +120,8 @@ export class FileController {
   }
 
   @Get('download/resource')
+  @ApiOperation({ summary: '下载资源文件' })
+  @ApiOkResponse({ description: '下载资源文件流' })
   resource(
     @Query({ schema: downloadResourceQuerySchema })
     query: DownloadResourceQuery,

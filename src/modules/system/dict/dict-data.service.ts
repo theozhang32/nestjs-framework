@@ -20,11 +20,13 @@ export class DictDataService {
     private readonly cache: SystemCache,
   ) {}
 
+  /** 分页查询字典数据。 */
   async list(query: DictDataListQuery) {
     const [rows, total] = await this.data.findPage(query);
     return { rows: rows.map(toDictDataView), total };
   }
 
+  /** 导出字典数据。 */
   async export(query: DictDataListQuery): Promise<StreamableFile> {
     const [rows] = await this.data.findPage({
       ...query,
@@ -39,10 +41,12 @@ export class DictDataService {
     return excelFile(buffer, '字典数据.xlsx');
   }
 
+  /** 查询字典数据详情。 */
   async findOne(dictCode: number): Promise<DictDataView> {
     return toDictDataView(await this.require(dictCode));
   }
 
+  /** 新增字典数据。 */
   async create(input: CreateDictData, operatorName = ''): Promise<void> {
     await this.assertUnique(input.dictType, input.dictValue);
     await this.data.add({
@@ -60,6 +64,7 @@ export class DictDataService {
     await this.reloadCache(input.dictType);
   }
 
+  /** 修改字典数据。 */
   async update(input: UpdateDictData, operatorName = ''): Promise<void> {
     const current = await this.require(input.dictCode);
     await this.assertUnique(input.dictType, input.dictValue, input.dictCode);
@@ -81,6 +86,7 @@ export class DictDataService {
     await this.reloadCache(input.dictType);
   }
 
+  /** 删除字典数据。 */
   async remove(dictCodes: number[]): Promise<void> {
     const types = new Set<string>();
     for (const dictCode of dictCodes) {

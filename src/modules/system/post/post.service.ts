@@ -12,11 +12,13 @@ const EXPORT_PAGE_SIZE = 10_000;
 export class PostService {
   constructor(private readonly posts: PostRepository) {}
 
+  /** 按条件分页查询岗位。 */
   async list(query: PostListQuery) {
     const [rows, total] = await this.posts.findPage(query);
     return { rows: rows.map(toPostView), total };
   }
 
+  /** 按当前筛选导出岗位 Excel。 */
   async export(query: PostListQuery): Promise<StreamableFile> {
     const [rows] = await this.posts.findPage({
       ...query,
@@ -31,15 +33,18 @@ export class PostService {
     return excelFile(buffer, '岗位数据.xlsx');
   }
 
+  /** 查询全部岗位，供下拉使用。 */
   async options(): Promise<PostView[]> {
     const rows = await this.posts.listAll();
     return rows.map(toPostView);
   }
 
+  /** 查询岗位详情。 */
   async findOne(postId: number): Promise<PostView> {
     return toPostView(await this.require(postId));
   }
 
+  /** 新增岗位。 */
   async create(input: CreatePost, operatorName = ''): Promise<void> {
     await this.assertUnique(input.postName, input.postCode);
     await this.posts.add({
@@ -52,6 +57,7 @@ export class PostService {
     });
   }
 
+  /** 修改岗位。 */
   async update(input: UpdatePost, operatorName = ''): Promise<void> {
     await this.require(input.postId);
     await this.assertUnique(input.postName, input.postCode, input.postId);
@@ -65,6 +71,7 @@ export class PostService {
     });
   }
 
+  /** 删除岗位。 */
   async remove(postIds: number[]): Promise<void> {
     for (const postId of postIds) {
       const post = await this.require(postId);

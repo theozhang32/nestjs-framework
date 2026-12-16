@@ -30,16 +30,19 @@ export class DictTypeService implements OnModuleInit {
     private readonly cache: SystemCache,
   ) {}
 
+  /** 启动时预热字典缓存。 */
   async onModuleInit(): Promise<void> {
     await RequestContext.create(this.orm.em, () => this.refreshCache());
   }
 
+  /** 分页查询字典类型。 */
   async list(query: DictTypeListQuery) {
     this.assertRange(query.beginTime, query.endTime);
     const [rows, total] = await this.types.findPage(query);
     return { rows: rows.map(toDictTypeView), total };
   }
 
+  /** 导出字典类型。 */
   async export(query: DictTypeListQuery): Promise<StreamableFile> {
     this.assertRange(query.beginTime, query.endTime);
     const [rows] = await this.types.findPage({
@@ -55,15 +58,18 @@ export class DictTypeService implements OnModuleInit {
     return excelFile(buffer, '字典类型.xlsx');
   }
 
+  /** 查询全部字典类型，供下拉使用。 */
   async options(): Promise<DictTypeView[]> {
     const rows = await this.types.listAll();
     return rows.map(toDictTypeView);
   }
 
+  /** 查询字典类型详情。 */
   async findOne(dictId: number): Promise<DictTypeView> {
     return toDictTypeView(await this.require(dictId));
   }
 
+  /** 按类型取字典数据，优先读缓存。 */
   async dataByType(dictType: string): Promise<DictDataView[]> {
     const cached = await this.cache.getDict<DictDataView[]>(dictType);
     if (cached != null) {
@@ -76,6 +82,7 @@ export class DictTypeService implements OnModuleInit {
     return rows;
   }
 
+  /** 新增字典类型。 */
   async create(input: CreateDictType, operatorName = ''): Promise<void> {
     await this.assertUnique(input.dictType, input.dictName);
     await this.types.add({
@@ -88,6 +95,7 @@ export class DictTypeService implements OnModuleInit {
     await this.cache.setDict(input.dictType, []);
   }
 
+  /** 修改字典类型。 */
   async update(input: UpdateDictType, operatorName = ''): Promise<void> {
     const current = await this.require(input.dictId);
     await this.assertUnique(input.dictType, input.dictName, input.dictId);
@@ -107,6 +115,7 @@ export class DictTypeService implements OnModuleInit {
     await this.cache.setDict(input.dictType, rows);
   }
 
+  /** 删除字典类型。 */
   async remove(dictIds: number[]): Promise<void> {
     for (const dictId of dictIds) {
       const row = await this.require(dictId);
@@ -119,6 +128,7 @@ export class DictTypeService implements OnModuleInit {
     }
   }
 
+  /** 刷新字典缓存。 */
   async refreshCache(): Promise<void> {
     const types = await this.types.listAll();
     const entries: Array<{ type: string; value: DictDataView[] }> = [];

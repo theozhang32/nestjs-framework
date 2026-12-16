@@ -18,6 +18,7 @@ export type SysUserOnline = {
 export class OnlineService {
   constructor(private readonly sessions: LoginSessionService) {}
 
+  /** 按条件查询在线用户 */
   async list(query: OnlineListQuery) {
     const rows = (await this.sessions.list({
       ipaddr: query.ipaddr || undefined,
@@ -26,6 +27,7 @@ export class OnlineService {
     return { rows, total: rows.length };
   }
 
+  /** 强制下线指定会话 */
   async forceLogout(tokenId: string): Promise<void> {
     await this.sessions.remove(tokenId);
   }

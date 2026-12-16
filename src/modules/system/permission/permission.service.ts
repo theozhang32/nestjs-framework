@@ -16,16 +16,19 @@ import {
 export class PermissionService {
   constructor(private readonly permissions: PermissionRepository) {}
 
+  /** 按条件查询权限列表。 */
   async list(query: PermissionListQuery): Promise<PermissionView[]> {
     const rows = await this.permissions.findList(query);
     return rows.map(toPermissionView);
   }
 
+  /** 查询启用中的权限，供下拉使用。 */
   async options(): Promise<PermissionView[]> {
     const rows = await this.permissions.findEnabled();
     return rows.map(toPermissionView);
   }
 
+  /** 查询权限详情。 */
   async findOne(permissionId: number): Promise<PermissionView> {
     const permission = await this.require(permissionId);
     return toPermissionView(permission);
@@ -43,6 +46,7 @@ export class PermissionService {
     );
   }
 
+  /** 查询角色生效权限码。 */
   async codesForRole(roleId: number): Promise<string[]> {
     const [role, catalog] = await Promise.all([
       this.permissions.grantForRole(roleId),
@@ -57,6 +61,7 @@ export class PermissionService {
     );
   }
 
+  /** 新增权限。 */
   async create(input: CreatePermission): Promise<void> {
     const existing = await this.permissions.findByCode(input.code);
     if (existing) {
@@ -65,6 +70,7 @@ export class PermissionService {
     await this.permissions.add(input);
   }
 
+  /** 修改权限。 */
   async update(input: UpdatePermission): Promise<void> {
     const current = await this.require(input.permissionId);
     if (input.code !== current.code) {
@@ -76,6 +82,7 @@ export class PermissionService {
     await this.permissions.update(input.permissionId, input);
   }
 
+  /** 删除权限。 */
   async remove(permissionIds: number[]): Promise<void> {
     for (const permissionId of permissionIds) {
       const permission = await this.require(permissionId);

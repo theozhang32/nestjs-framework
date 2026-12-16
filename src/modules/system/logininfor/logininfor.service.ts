@@ -17,12 +17,14 @@ export class LogininforService {
     private readonly cache: SystemCache,
   ) {}
 
+  /** 分页查询登录日志。 */
   async list(query: LogininforListQuery) {
     this.assertRange(query.beginTime, query.endTime);
     const [rows, total] = await this.logs.findPage(query);
     return { rows: rows.map(toLogininforView), total };
   }
 
+  /** 导出登录日志。 */
   async export(query: LogininforListQuery): Promise<StreamableFile> {
     this.assertRange(query.beginTime, query.endTime);
     const [rows] = await this.logs.findPage({
@@ -38,14 +40,17 @@ export class LogininforService {
     return excelFile(buffer, '登录日志.xlsx');
   }
 
+  /** 删除登录日志。 */
   async remove(infoIds: number[]): Promise<void> {
     await this.logs.deleteByIds(infoIds);
   }
 
+  /** 清空登录日志。 */
   async clean(): Promise<void> {
     await this.logs.clean();
   }
 
+  /** 解锁用户，清除密码错误次数。 */
   async unlock(userName: string): Promise<void> {
     await this.cache.clearPwdErrCnt(userName);
   }

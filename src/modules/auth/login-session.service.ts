@@ -22,6 +22,7 @@ export class LoginSessionService {
     private readonly appConfig: AppConfigService,
   ) {}
 
+  /** 创建登录会话并写入缓存 */
   async create(input: CreateLoginSessionInput): Promise<LoginSession> {
     const tokenId = randomUUID();
     const loginTime = Date.now();
@@ -44,6 +45,7 @@ export class LoginSessionService {
     return session;
   }
 
+  /** 按令牌标识读取登录会话 */
   async get(tokenId: string): Promise<LoginSession | undefined> {
     if (!tokenId) {
       return undefined;
@@ -51,6 +53,7 @@ export class LoginSessionService {
     return this.cache.get<LoginSession>(LOGIN_TOKEN_KEY + tokenId);
   }
 
+  /** 删除登录会话及其在线索引 */
   async remove(tokenId: string): Promise<void> {
     if (!tokenId) {
       return;

@@ -19,15 +19,18 @@ export class RouteService {
     private readonly permissions: PermissionService,
   ) {}
 
+  /** 按条件查询路由列表。 */
   async list(query: RouteListQuery): Promise<RouteView[]> {
     const rows = await this.routes.findList(query);
     return rows.map(toRouteView);
   }
 
+  /** 查询路由详情。 */
   async findOne(routeId: number): Promise<RouteView> {
     return toRouteView(await this.require(routeId));
   }
 
+  /** 查询全部路由组成的下拉树。 */
   async tree(): Promise<TreeSelect[]> {
     const rows = await this.routes.listAll();
     return buildTreeSelect(
@@ -53,6 +56,7 @@ export class RouteService {
     );
   }
 
+  /** 新增路由。 */
   async create(input: CreateRoute): Promise<void> {
     const write = await this.normalize(input);
     await this.assertUnique(write.name, write.parentId, write.path);
@@ -60,6 +64,7 @@ export class RouteService {
     await this.routes.add(write);
   }
 
+  /** 修改路由。 */
   async update(input: UpdateRoute): Promise<void> {
     await this.require(input.routeId);
     const write = await this.normalize(input);
@@ -68,6 +73,7 @@ export class RouteService {
     await this.routes.update(input.routeId, write);
   }
 
+  /** 批量保存路由显示顺序。 */
   async updateSort(pairs: UpdateRouteSort): Promise<void> {
     for (const pair of pairs) {
       await this.require(pair.routeId);
@@ -75,6 +81,7 @@ export class RouteService {
     await this.routes.updateOrders(pairs);
   }
 
+  /** 删除路由。 */
   async remove(routeId: number): Promise<void> {
     await this.require(routeId);
     const children = await this.routes.countChildren(routeId);

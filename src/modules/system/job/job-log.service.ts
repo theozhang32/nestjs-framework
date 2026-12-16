@@ -13,12 +13,14 @@ const EXPORT_PAGE_SIZE = 10_000;
 export class JobLogService {
   constructor(private readonly logs: JobLogRepository) {}
 
+  /** 分页查询调度日志。 */
   async list(query: JobLogListQuery) {
     this.assertRange(query.beginTime, query.endTime);
     const [rows, total] = await this.logs.findPage(query);
     return { rows: rows.map(toJobLogView), total };
   }
 
+  /** 导出调度日志。 */
   async export(query: JobLogListQuery): Promise<StreamableFile> {
     this.assertRange(query.beginTime, query.endTime);
     const [rows] = await this.logs.findPage({
@@ -34,6 +36,7 @@ export class JobLogService {
     return excelFile(buffer, '调度日志.xlsx');
   }
 
+  /** 查询调度日志详情。 */
   async findOne(jobLogId: number): Promise<JobLogView> {
     const log = await this.logs.findById(jobLogId);
     if (!log) {
@@ -42,10 +45,12 @@ export class JobLogService {
     return toJobLogView(log);
   }
 
+  /** 删除调度日志。 */
   async remove(jobLogIds: number[]): Promise<void> {
     await this.logs.deleteByIds(jobLogIds);
   }
 
+  /** 清空调度日志。 */
   async clean(): Promise<void> {
     await this.logs.clean();
   }

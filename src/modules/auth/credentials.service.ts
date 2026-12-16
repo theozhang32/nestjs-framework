@@ -45,10 +45,12 @@ export class CredentialsService {
     return { ok: true, user };
   }
 
+  /** 对明文密码做哈希 */
   hash(password: string): Promise<string> {
     return this.hasher.hash(password);
   }
 
+  /** 比对明文密码与已存哈希 */
   matches(password: string, encoded: string | null | undefined): Promise<boolean> {
     return this.hasher.verify(password, encoded);
   }

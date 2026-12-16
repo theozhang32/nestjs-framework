@@ -38,6 +38,7 @@ export class FileService {
     private readonly config: AppConfigService,
   ) {}
 
+  /** 静态资源所在的存储盘 */
   get profileDisk(): StorageDisk {
     return this.disk;
   }
@@ -53,6 +54,7 @@ export class FileService {
     );
   }
 
+  /** 将已存储文件转为上传结果 */
   toUploadResult(file: StoredUpload): FileUploadResult {
     const fileName = toResourcePath(file.key);
     return {
@@ -63,6 +65,7 @@ export class FileService {
     };
   }
 
+  /** 将多个上传结果按分隔符拼成字符串 */
   joinUploadResults(files: StoredUpload[]): {
     urls: string;
     fileNames: string;
@@ -116,6 +119,7 @@ export class FileService {
     return key;
   }
 
+  /** 按存储键删除文件 */
   async deleteKey(key: string): Promise<void> {
     await this.disk.delete(key);
   }

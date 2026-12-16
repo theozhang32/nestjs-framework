@@ -63,6 +63,7 @@ export class UserService {
     private readonly hasher: PasswordHasher,
   ) {}
 
+  /** 按条件分页查询用户。 */
   async list(query: UserListQuery, operator: ScopeActor) {
     this.assertRange(query.beginTime, query.endTime);
     const scope = userDataScope(operator, USER_LIST_PERMISSION);
@@ -70,6 +71,7 @@ export class UserService {
     return { rows: rows.map((user) => toUserView(user)), total };
   }
 
+  /** 按当前筛选导出用户 Excel。 */
   async export(
     query: UserListQuery,
     operator: ScopeActor,
@@ -88,11 +90,13 @@ export class UserService {
     return excelFile(buffer, '用户数据.xlsx');
   }
 
+  /** 下载用户导入模板。 */
   async importTemplate(): Promise<StreamableFile> {
     const buffer = await writeExcelTemplate('用户数据', userImportColumns);
     return excelFile(buffer, '用户导入模板.xlsx');
   }
 
+  /** 从 Excel 导入用户，可选更新已存在账号。 */
   async importUsers(
     file: { buffer: Buffer },
     updateSupport: boolean,
@@ -200,6 +204,7 @@ export class UserService {
     return `恭喜您，数据已全部导入成功！共 ${successNum} 条，数据如下：${successMsg.join('')}`;
   }
 
+  /** 查询当前操作者可见的部门树。 */
   async deptTree(query: DeptTreeQuery, operator: ScopeActor): Promise<TreeSelect[]> {
     const scope = deptDataScope(operator, USER_LIST_PERMISSION);
     const depts = await this.depts.findList(query, scope);
@@ -252,6 +257,7 @@ export class UserService {
     return payload;
   }
 
+  /** 查询用户及其可分配角色，供授权弹窗使用。 */
   async authRoleForm(userId: number, operator: ScopeActor) {
     await this.assertVisible(userId, operator, USER_QUERY_PERMISSION);
     const user = await this.require(userId);
@@ -264,6 +270,7 @@ export class UserService {
     };
   }
 
+  /** 按登录名查询用户，不存在时返回 null。 */
   async findByUserName(userName: string) {
     const user = await this.users.findByUserName(userName);
     return user ? toUserView(user, true) : null;
@@ -286,6 +293,7 @@ export class UserService {
     };
   }
 
+  /** 新增用户。 */
   async create(input: CreateUser, operator: ScopeActor): Promise<void> {
     await this.assertUnique(input);
     await this.assertDept(input.deptId ?? null, operator, USER_ADD_PERMISSION);
@@ -300,6 +308,7 @@ export class UserService {
     });
   }
 
+  /** 修改用户。 */
   async update(input: UpdateUser, operator: ScopeActor): Promise<void> {
     this.assertOperable(input.userId);
     await this.assertVisible(input.userId, operator, USER_EDIT_PERMISSION);
@@ -316,6 +325,7 @@ export class UserService {
     });
   }
 
+  /** 删除用户。 */
   async remove(userIds: number[], operator: ScopeActor): Promise<void> {
     for (const userId of userIds) {
       this.assertOperable(userId);
@@ -327,6 +337,7 @@ export class UserService {
     await this.users.softDelete(userIds, operator.userName);
   }
 
+  /** 修改用户启用状态。 */
   async changeStatus(input: UserStatus, operator: ScopeActor): Promise<void> {
     this.assertOperable(input.userId);
     await this.assertVisible(input.userId, operator, USER_EDIT_PERMISSION);
@@ -340,6 +351,7 @@ export class UserService {
     }
   }
 
+  /** 重置用户密码。 */
   async resetPassword(input: ResetPassword, operator: ScopeActor): Promise<void> {
     this.assertOperable(input.userId);
     await this.assertVisible(input.userId, operator, USER_RESET_PERMISSION);
@@ -353,6 +365,7 @@ export class UserService {
     }
   }
 
+  /** 为用户分配角色。 */
   async assignRoles(input: AssignRole, operator: ScopeActor): Promise<void> {
     this.assertOperable(input.userId);
     await this.assertVisible(input.userId, operator, USER_EDIT_PERMISSION);
@@ -363,6 +376,7 @@ export class UserService {
     }
   }
 
+  /** 更新用户头像。 */
   async updateAvatar(userId: number, avatar: string): Promise<void> {
     const saved = await this.users.updateAvatar(userId, avatar);
     if (!saved) {
@@ -370,6 +384,7 @@ export class UserService {
     }
   }
 
+  /** 查询个人中心资料。 */
   async profile(userId: number) {
     const user = await this.require(userId);
     const roleGroup = user.roles
@@ -389,6 +404,7 @@ export class UserService {
     };
   }
 
+  /** 修改个人资料。 */
   async updateProfile(userId: number, input: UpdateProfile): Promise<void> {
     await this.assertUnique(
       {
@@ -404,6 +420,7 @@ export class UserService {
     }
   }
 
+  /** 校验旧密码后修改个人密码。 */
   async updatePwd(userId: number, input: UpdatePwd): Promise<void> {
     const user = await this.require(userId);
     const ok = await this.hasher.verify(input.oldPassword, user.password);
@@ -446,6 +463,7 @@ export class UserService {
     });
   }
 
+  /** 记录最近登录 IP 与时间。 */
   async recordLogin(userId: number, loginIp: string, loginDate = new Date()): Promise<void> {
     await this.users.updateLogin(userId, loginIp, loginDate);
   }

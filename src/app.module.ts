@@ -9,8 +9,6 @@ import { AuthorizationModule } from '@nestjs/authorization';
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { LoggerModule } from 'nestjs-pino';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import { AppCacheModule } from './core/cache/app-cache.module.js';
 import { AppConfigModule } from './core/config/app-config.module.js';
 import { AppConfigService } from './core/config/app-config.service.js';
@@ -18,10 +16,11 @@ import { DatabaseModule } from './core/database/database.module.js';
 import { pinoParams } from './core/logger/pino.config.js';
 import { AppStorageModule } from './core/storage/app-storage.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { FileModule } from './modules/file/file.module.js';
+import { HealthModule } from './modules/health/health.module.js';
 import { MonitorModule } from './modules/monitor/monitor.module.js';
 import { NoticeModule } from './modules/notice/notice.module.js';
 import { SystemModule } from './modules/system/system.module.js';
-import { FileModule } from './modules/file/file.module.js';
 
 @Module({
   imports: [
@@ -43,13 +42,12 @@ import { FileModule } from './modules/file/file.module.js';
       }),
     }),
     AuthorizationModule.forRoot(),
+    HealthModule,
     AuthModule,
     FileModule,
     SystemModule,
     MonitorModule,
     NoticeModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}

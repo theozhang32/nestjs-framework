@@ -24,15 +24,18 @@ export class NoticeService {
     private readonly reads: NoticeReadRepository,
   ) {}
 
+  /** 按条件分页查询通知公告。 */
   async list(query: NoticeListQuery) {
     const [rows, total] = await this.notices.findPage(query);
     return { rows: rows.map(toNoticeView), total };
   }
 
+  /** 查询通知公告详情。 */
   async findOne(noticeId: number): Promise<NoticeView> {
     return toNoticeView(await this.require(noticeId));
   }
 
+  /** 新增通知公告。 */
   async create(input: CreateNotice, operatorName = ''): Promise<void> {
     await this.notices.add({
       noticeTitle: input.noticeTitle,
@@ -44,6 +47,7 @@ export class NoticeService {
     });
   }
 
+  /** 修改通知公告。 */
   async update(input: UpdateNotice, operatorName = ''): Promise<void> {
     await this.require(input.noticeId);
     await this.notices.update(input.noticeId, {
@@ -56,6 +60,7 @@ export class NoticeService {
     });
   }
 
+  /** 删除通知公告及其已读记录。 */
   async remove(noticeIds: number[]): Promise<void> {
     for (const noticeId of noticeIds) {
       await this.require(noticeId);
@@ -64,6 +69,7 @@ export class NoticeService {
     await this.notices.deleteByIds(noticeIds);
   }
 
+  /** 查询当前用户的顶部通知及未读数。 */
   async listTop(userId: number) {
     const notices = await this.notices.listOpenTop(TOP_LIMIT);
     const readIds = await this.reads.findReadNoticeIds(
@@ -77,11 +83,13 @@ export class NoticeService {
     return { ...ok(rows), unreadCount };
   }
 
+  /** 将一条通知标为已读。 */
   async markRead(noticeId: number, userId: number): Promise<void> {
     await this.require(noticeId);
     await this.reads.markRead(noticeId, userId);
   }
 
+  /** 将多条通知标为已读。 */
   async markReadAll(noticeIds: number[], userId: number): Promise<void> {
     if (noticeIds.length === 0) {
       return;
@@ -89,6 +97,7 @@ export class NoticeService {
     await this.reads.markReadBatch(userId, noticeIds);
   }
 
+  /** 分页查询某条公告的已读用户。 */
   async listReadUsers(query: NoticeReadUsersQuery) {
     await this.require(query.noticeId);
     const [rows, total] = await this.reads.findReadUsersPage(query);
