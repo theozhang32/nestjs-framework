@@ -20,8 +20,8 @@ import {
 } from '../../../common/schemas/swagger-response.js';
 import type { AuthUser } from '../../auth/auth.types.js';
 import { RequirePerm } from '../../auth/require-perm.js';
-import { OperLog } from '../operlog/oper-log.decorator.js';
-import { BusinessType } from '../operlog/oper-log.types.js';
+import { OperLog } from '../../monitor/operlog/oper-log.decorator.js';
+import { BusinessType } from '../../monitor/operlog/oper-log.types.js';
 import { JobService } from './job.service.js';
 import {
   changeJobStatusSchema,
@@ -47,7 +47,7 @@ export class JobController {
     description: '分页查询定时任务',
     standardSchema: tableResultSchema(jobViewSchema),
   })
-  @RequirePerm('monitor:job:list')
+  @RequirePerm('system:job:list')
   @Get('list')
   list(@Query({ schema: jobListQuerySchema }) query: JobListQuery) {
     return this.jobs.list(query);
@@ -56,7 +56,7 @@ export class JobController {
   @ApiOperation({ summary: '导出定时任务' })
   @ApiOkResponse({ description: '导出定时任务 Excel 文件' })
   @OperLog({ title: '定时任务', businessType: BusinessType.EXPORT })
-  @RequirePerm('monitor:job:export')
+  @RequirePerm('system:job:export')
   @Post('export')
   @HttpCode(HttpStatus.OK)
   export(@Query({ schema: jobListQuerySchema }) query: JobListQuery) {
@@ -66,7 +66,7 @@ export class JobController {
   @ApiOperation({ summary: '修改任务状态' })
   @ApiOkResponse({ description: '修改任务状态', standardSchema: ajaxOkSchema })
   @OperLog({ title: '定时任务', businessType: BusinessType.UPDATE })
-  @RequirePerm('monitor:job:changeStatus')
+  @RequirePerm('system:job:changeStatus')
   @Put('changeStatus')
   changeStatus(
     @Body({ schema: changeJobStatusSchema }) body: ChangeJobStatus,
@@ -78,7 +78,7 @@ export class JobController {
   @ApiOperation({ summary: '立即执行一次' })
   @ApiOkResponse({ description: '立即执行一次', standardSchema: ajaxOkSchema })
   @OperLog({ title: '定时任务', businessType: BusinessType.UPDATE })
-  @RequirePerm('monitor:job:changeStatus')
+  @RequirePerm('system:job:changeStatus')
   @Put('run')
   run(@Body({ schema: runJobSchema }) body: RunJob) {
     return this.jobs.run(body.jobId);
@@ -89,7 +89,7 @@ export class JobController {
     description: '查询定时任务详情',
     standardSchema: ajaxResultSchema(jobViewSchema),
   })
-  @RequirePerm('monitor:job:query')
+  @RequirePerm('system:job:query')
   @Get(':jobId')
   findOne(@Param('jobId', { schema: idSchema }) jobId: number) {
     return this.jobs.findOne(jobId);
@@ -98,7 +98,7 @@ export class JobController {
   @ApiOperation({ summary: '新增定时任务' })
   @ApiOkResponse({ description: '新增定时任务', standardSchema: ajaxOkSchema })
   @OperLog({ title: '定时任务', businessType: BusinessType.INSERT })
-  @RequirePerm('monitor:job:add')
+  @RequirePerm('system:job:add')
   @Post()
   @HttpCode(HttpStatus.OK)
   create(
@@ -111,7 +111,7 @@ export class JobController {
   @ApiOperation({ summary: '修改定时任务' })
   @ApiOkResponse({ description: '修改定时任务', standardSchema: ajaxOkSchema })
   @OperLog({ title: '定时任务', businessType: BusinessType.UPDATE })
-  @RequirePerm('monitor:job:edit')
+  @RequirePerm('system:job:edit')
   @Put()
   update(
     @Body({ schema: updateJobSchema }) body: UpdateJob,
@@ -123,7 +123,7 @@ export class JobController {
   @ApiOperation({ summary: '删除定时任务' })
   @ApiOkResponse({ description: '删除定时任务', standardSchema: ajaxOkSchema })
   @OperLog({ title: '定时任务', businessType: BusinessType.DELETE })
-  @RequirePerm('monitor:job:remove')
+  @RequirePerm('system:job:remove')
   @Delete(':jobIds')
   remove(@Param('jobIds', { schema: idListSchema }) jobIds: number[]) {
     return this.jobs.remove(jobIds);

@@ -2,10 +2,10 @@ import { CallHandler, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { of, throwError } from 'rxjs';
 import { lastValueFrom } from 'rxjs';
-import { OPER_LOG_KEY } from '../../../../src/modules/system/operlog/oper-log.decorator.js';
-import { OperLogInterceptor } from '../../../../src/modules/system/operlog/oper-log.interceptor.js';
-import { BusinessType, OperatorType } from '../../../../src/modules/system/operlog/oper-log.types.js';
-import { OperLogService } from '../../../../src/modules/system/operlog/operlog.service.js';
+import { OPER_LOG_KEY } from '../../../../src/modules/monitor/operlog/oper-log.decorator.js';
+import { OperLogInterceptor } from '../../../../src/modules/monitor/operlog/oper-log.interceptor.js';
+import { BusinessType, OperatorType } from '../../../../src/modules/monitor/operlog/oper-log.types.js';
+import { OperLogService } from '../../../../src/modules/monitor/operlog/operlog.service.js';
 
 describe('OperLogInterceptor', () => {
   const reflector = { get: vi.fn() };

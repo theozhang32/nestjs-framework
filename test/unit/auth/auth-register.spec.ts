@@ -7,7 +7,7 @@ import { LoginSessionService } from '../../../src/modules/auth/login-session.ser
 import { AppConfigService } from '../../../src/core/config/app-config.service.js';
 import { BizException } from '../../../src/common/errors/biz.exception.js';
 import { ConfigService } from '../../../src/modules/system/config/config.service.js';
-import { LogininforService } from '../../../src/modules/system/logininfor/logininfor.service.js';
+import { LogininforService } from '../../../src/modules/monitor/logininfor/logininfor.service.js';
 import { PermissionService } from '../../../src/modules/system/permission/permission.service.js';
 import { RoleService } from '../../../src/modules/system/role/role.service.js';
 import { RouteService } from '../../../src/modules/system/route/route.service.js';

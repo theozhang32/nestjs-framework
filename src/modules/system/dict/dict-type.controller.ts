@@ -19,8 +19,8 @@ import {
   tableResultSchema,
 } from '../../../common/schemas/swagger-response.js';
 import { RequirePerm } from '../../auth/require-perm.js';
-import { OperLog } from '../operlog/oper-log.decorator.js';
-import { BusinessType } from '../operlog/oper-log.types.js';
+import { OperLog } from '../../monitor/operlog/oper-log.decorator.js';
+import { BusinessType } from '../../monitor/operlog/oper-log.types.js';
 import { DictTypeService } from './dict-type.service.js';
 import {
   createDictTypeSchema,

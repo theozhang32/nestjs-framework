@@ -1,7 +1,7 @@
 import { MikroORM } from '@mikro-orm/core';
 import { Test } from '@nestjs/testing';
-import { OperLogRepository } from '../../../../src/modules/system/operlog/operlog.repository.js';
-import { OperLogService } from '../../../../src/modules/system/operlog/operlog.service.js';
+import { OperLogRepository } from '../../../../src/modules/monitor/operlog/operlog.repository.js';
+import { OperLogService } from '../../../../src/modules/monitor/operlog/operlog.service.js';
 
 describe('OperLogService', () => {
   const logs = {

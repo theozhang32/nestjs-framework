@@ -21,8 +21,8 @@ import {
 } from '../../common/schemas/swagger-response.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { RequirePerm } from '../auth/require-perm.js';
-import { OperLog } from '../system/operlog/oper-log.decorator.js';
-import { BusinessType } from '../system/operlog/oper-log.types.js';
+import { OperLog } from '../monitor/operlog/oper-log.decorator.js';
+import { BusinessType } from '../monitor/operlog/oper-log.types.js';
 import { NoticeService } from './notice.service.js';
 import {
   createNoticeSchema,
@@ -52,7 +52,7 @@ export class NoticeController {
     description: '返回通知公告分页列表',
     standardSchema: tableResultSchema(noticeViewSchema),
   })
-  @RequirePerm('system:notice:list')
+  @RequirePerm('notice:list')
   @Get('list')
   list(@Query({ schema: noticeListQuerySchema }) query: NoticeListQuery) {
     return this.notices.list(query);
@@ -98,7 +98,7 @@ export class NoticeController {
     description: '返回已读用户分页列表',
     standardSchema: tableResultSchema(noticeReadUserViewSchema),
   })
-  @RequirePerm('system:notice:list')
+  @RequirePerm('notice:list')
   @Get('readUsers/list')
   listReadUsers(
     @Query({ schema: noticeReadUsersQuerySchema })
@@ -121,7 +121,7 @@ export class NoticeController {
   @ApiOperation({ summary: '新增通知公告' })
   @ApiOkResponse({ description: '操作成功', standardSchema: ajaxOkSchema })
   @OperLog({ title: '通知公告', businessType: BusinessType.INSERT })
-  @RequirePerm('system:notice:add')
+  @RequirePerm('notice:add')
   @Post()
   @HttpCode(HttpStatus.OK)
   create(
@@ -134,7 +134,7 @@ export class NoticeController {
   @ApiOperation({ summary: '修改通知公告' })
   @ApiOkResponse({ description: '操作成功', standardSchema: ajaxOkSchema })
   @OperLog({ title: '通知公告', businessType: BusinessType.UPDATE })
-  @RequirePerm('system:notice:edit')
+  @RequirePerm('notice:edit')
   @Put()
   update(
     @Body({ schema: updateNoticeSchema }) body: UpdateNotice,
@@ -146,7 +146,7 @@ export class NoticeController {
   @ApiOperation({ summary: '删除通知公告' })
   @ApiOkResponse({ description: '操作成功', standardSchema: ajaxOkSchema })
   @OperLog({ title: '通知公告', businessType: BusinessType.DELETE })
-  @RequirePerm('system:notice:remove')
+  @RequirePerm('notice:remove')
   @Delete(':noticeIds')
   remove(@Param('noticeIds', { schema: idListSchema }) noticeIds: number[]) {
     return this.notices.remove(noticeIds);

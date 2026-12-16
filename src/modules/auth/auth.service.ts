@@ -5,7 +5,7 @@ import { BizException } from '../../common/errors/biz.exception.js';
 import { AJAX_SUCCESS_CODE, ok } from '../../common/response/ajax-result.js';
 import { AuthErrorCodes } from './error-codes.js';
 import { ConfigService } from '../system/config/config.service.js';
-import { LogininforService } from '../system/logininfor/logininfor.service.js';
+import { LogininforService } from '../monitor/logininfor/logininfor.service.js';
 import { PermissionService } from '../system/permission/permission.service.js';
 import { RoleService } from '../system/role/role.service.js';
 import { RouteService } from '../system/route/route.service.js';

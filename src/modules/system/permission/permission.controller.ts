@@ -21,8 +21,8 @@ import {
 } from '../../../common/schemas/swagger-response.js';
 import { toScopeActor, type AuthUser } from '../../auth/auth.types.js';
 import { RequirePerm } from '../../auth/require-perm.js';
-import { OperLog } from '../operlog/oper-log.decorator.js';
-import { BusinessType } from '../operlog/oper-log.types.js';
+import { OperLog } from '../../monitor/operlog/oper-log.decorator.js';
+import { BusinessType } from '../../monitor/operlog/oper-log.types.js';
 import { RoleService } from '../role/role.service.js';
 import { PermissionService } from './permission.service.js';
 import {

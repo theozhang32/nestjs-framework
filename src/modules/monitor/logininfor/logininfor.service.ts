@@ -3,7 +3,7 @@ import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
 import { GlobalErrorCodes } from '../../../common/errors/global-error-codes.js';
-import { SystemCache } from '../shared/system-cache.js';
+import { SystemCache } from '../../system/shared/system-cache.js';
 import { logininforExportColumns } from './logininfor.excel.js';
 import { toLogininforView } from './logininfor.mapper.js';
 import { LogininforRepository } from './logininfor.repository.js';

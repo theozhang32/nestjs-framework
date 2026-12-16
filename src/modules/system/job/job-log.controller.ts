@@ -16,8 +16,8 @@ import {
   tableResultSchema,
 } from '../../../common/schemas/swagger-response.js';
 import { RequirePerm } from '../../auth/require-perm.js';
-import { OperLog } from '../operlog/oper-log.decorator.js';
-import { BusinessType } from '../operlog/oper-log.types.js';
+import { OperLog } from '../../monitor/operlog/oper-log.decorator.js';
+import { BusinessType } from '../../monitor/operlog/oper-log.types.js';
 import { JobLogService } from './job-log.service.js';
 import {
   jobLogListQuerySchema,
@@ -35,7 +35,7 @@ export class JobLogController {
     description: '分页查询调度日志',
     standardSchema: tableResultSchema(jobLogViewSchema),
   })
-  @RequirePerm('monitor:job:list')
+  @RequirePerm('system:job:list')
   @Get('list')
   list(@Query({ schema: jobLogListQuerySchema }) query: JobLogListQuery) {
     return this.logs.list(query);
@@ -44,7 +44,7 @@ export class JobLogController {
   @ApiOperation({ summary: '导出调度日志' })
   @ApiOkResponse({ description: '导出调度日志 Excel 文件' })
   @OperLog({ title: '任务调度日志', businessType: BusinessType.EXPORT })
-  @RequirePerm('monitor:job:export')
+  @RequirePerm('system:job:export')
   @Post('export')
   @HttpCode(HttpStatus.OK)
   export(@Query({ schema: jobLogListQuerySchema }) query: JobLogListQuery) {
@@ -54,7 +54,7 @@ export class JobLogController {
   @ApiOperation({ summary: '清空调度日志' })
   @ApiOkResponse({ description: '清空调度日志', standardSchema: ajaxOkSchema })
   @OperLog({ title: '调度日志', businessType: BusinessType.CLEAN })
-  @RequirePerm('monitor:job:remove')
+  @RequirePerm('system:job:remove')
   @Delete('clean')
   clean() {
     return this.logs.clean();
@@ -65,7 +65,7 @@ export class JobLogController {
     description: '查询调度日志详情',
     standardSchema: ajaxResultSchema(jobLogViewSchema),
   })
-  @RequirePerm('monitor:job:query')
+  @RequirePerm('system:job:query')
   @Get(':jobLogId')
   findOne(@Param('jobLogId', { schema: idSchema }) jobLogId: number) {
     return this.logs.findOne(jobLogId);
@@ -74,7 +74,7 @@ export class JobLogController {
   @ApiOperation({ summary: '删除调度日志' })
   @ApiOkResponse({ description: '删除调度日志', standardSchema: ajaxOkSchema })
   @OperLog({ title: '定时任务调度日志', businessType: BusinessType.DELETE })
-  @RequirePerm('monitor:job:remove')
+  @RequirePerm('system:job:remove')
   @Delete(':jobLogIds')
   remove(@Param('jobLogIds', { schema: idListSchema }) jobLogIds: number[]) {
     return this.logs.remove(jobLogIds);

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppConfigModule } from '../../core/config/app-config.module.js';
 import { ConfigModule } from '../system/config/config.module.js';
-import { LogininforModule } from '../system/logininfor/logininfor.module.js';
+import { LogininforModule } from '../monitor/logininfor/logininfor.module.js';
 import { PermissionModule } from '../system/permission/permission.module.js';
 import { RoleModule } from '../system/role/role.module.js';
 import { RouteModule } from '../system/route/route.module.js';

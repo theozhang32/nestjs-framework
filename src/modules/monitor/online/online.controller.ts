@@ -5,8 +5,8 @@ import {
   tableResultSchema,
 } from '../../../common/schemas/swagger-response.js';
 import { RequirePerm } from '../../auth/require-perm.js';
-import { OperLog } from '../../system/operlog/oper-log.decorator.js';
-import { BusinessType } from '../../system/operlog/oper-log.types.js';
+import { OperLog } from '../operlog/oper-log.decorator.js';
+import { BusinessType } from '../operlog/oper-log.types.js';
 import { OnlineService } from './online.service.js';
 import {
   onlineListQuerySchema,

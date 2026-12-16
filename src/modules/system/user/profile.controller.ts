@@ -27,8 +27,8 @@ import { AvatarUploadInterceptor } from '../../file/file.interceptors.js';
 import { toResourcePath } from '../../file/file.path.js';
 import { FileService } from '../../file/file.service.js';
 import type { AuthUser } from '../../auth/auth.types.js';
-import { OperLog } from '../operlog/oper-log.decorator.js';
-import { BusinessType } from '../operlog/oper-log.types.js';
+import { OperLog } from '../../monitor/operlog/oper-log.decorator.js';
+import { BusinessType } from '../../monitor/operlog/oper-log.types.js';
 import { UserService } from './user.service.js';
 import {
   avatarResultSchema,
