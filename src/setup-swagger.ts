@@ -1,12 +1,21 @@
 import { createRequire } from 'node:module';
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { formatDisplayName } from './common/string-format.js';
 
 type PackageJson = { name?: string; version?: string };
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json') as PackageJson;
+
+/** 包名式字符串 → 展示标题，如 `nestjs-framework` → `Nestjs Framework`。 */
+function formatDisplayName(value: string): string {
+  return value
+    .trim()
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
 
 /**
  * 挂上 Swagger UI（`/swagger`）和 OpenAPI JSON（`/swagger-json`）。
