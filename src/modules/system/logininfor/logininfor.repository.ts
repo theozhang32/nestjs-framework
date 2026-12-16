@@ -49,6 +49,29 @@ export class LogininforRepository extends EntityRepository<Logininfor> {
     return this.nativeDelete({});
   }
 
+  async add(input: {
+    userName: string;
+    status: string;
+    ipaddr: string;
+    msg: string;
+    browser?: string;
+    os?: string;
+    loginLocation?: string;
+  }): Promise<Logininfor> {
+    const row = this.create({
+      userName: input.userName,
+      status: input.status,
+      ipaddr: input.ipaddr,
+      msg: input.msg,
+      browser: input.browser ?? '',
+      os: input.os ?? '',
+      loginLocation: input.loginLocation ?? '',
+      loginTime: new Date(),
+    });
+    await this.em.flush();
+    return row;
+  }
+
   private timeRange(begin?: string, end?: string) {
     if (!begin && !end) {
       return undefined;

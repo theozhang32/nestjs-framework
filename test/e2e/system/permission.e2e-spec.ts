@@ -19,7 +19,7 @@ describe('System Permission (e2e)', () => {
   });
 
   it('列表返回已种子权限', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: '/system/permission/list',
     });
@@ -32,7 +32,7 @@ describe('System Permission (e2e)', () => {
   });
 
   it('用户权限码：超管展开全部启用码', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: `/system/permission/user/${seed.admin.userId}`,
     });
@@ -45,7 +45,7 @@ describe('System Permission (e2e)', () => {
   });
 
   it('用户权限码：普通角色只拿挂载码', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: `/system/permission/user/${seed.commonUser.userId}`,
     });
@@ -55,7 +55,7 @@ describe('System Permission (e2e)', () => {
   });
 
   it('新增重复权限码返回业务错误', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'POST',
       url: '/system/permission',
       headers: { 'content-type': 'application/json' },
@@ -72,7 +72,7 @@ describe('System Permission (e2e)', () => {
   });
 
   it('新增权限后可查询详情', async () => {
-    const created = await ctx.app.inject({
+    const created = await ctx.injectAs(seed.admin.userId, {
       method: 'POST',
       url: '/system/permission',
       headers: { 'content-type': 'application/json' },
@@ -84,7 +84,7 @@ describe('System Permission (e2e)', () => {
     });
     expect(JSON.parse(created.body).code).toBe(0);
 
-    const list = await ctx.app.inject({
+    const list = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: '/system/permission/list?code=system:role:list',
     });

@@ -8,9 +8,19 @@ import {
   TreeSelect,
 } from '../../../common/tree.js';
 import { DeptRepository } from '../dept/dept.repository.js';
-import { ScopeActor } from '../shared/data-scope.js';
-import { STATUS_NORMAL } from '../shared/status.js';
+import { PermissionRepository } from '../permission/permission.repository.js';
+import {
+  dataScopeWithinActor,
+  deptDataScope,
+  grantsWithinActor,
+  isRootActor,
+  ScopeActor,
+  userDataScope,
+} from '../shared/data-scope.js';
+import { DATA_SCOPE_CUSTOM, STATUS_NORMAL } from '../shared/status.js';
 import { User } from '../user/user.entity.js';
+import { UserRepository } from '../user/user.repository.js';
+import type { Role } from './role.entity.js';
 import { toRoleView, RoleView } from './role.mapper.js';
 import { RoleRepository } from './role.repository.js';
 import {
@@ -26,17 +36,30 @@ import {
 
 export type RoleFlagView = RoleView & { flag: boolean };
 
+const ROLE_LIST_PERMISSION = 'system:role:list';
+const ROLE_QUERY_PERMISSION = 'system:role:query';
+const ROLE_ADD_PERMISSION = 'system:role:add';
+const ROLE_EDIT_PERMISSION = 'system:role:edit';
+const ROLE_REMOVE_PERMISSION = 'system:role:remove';
+
 @Injectable()
 export class RoleService {
   constructor(
     private readonly roles: RoleRepository,
     private readonly depts: DeptRepository,
+    private readonly permissions: PermissionRepository,
+    private readonly users: UserRepository,
   ) {}
 
-  async list(query: RoleListQuery) {
+  async list(query: RoleListQuery, operator: ScopeActor) {
     this.assertRange(query.beginTime, query.endTime);
-    const [rows, total] = await this.roles.findPage(query);
-    return { rows: rows.map((role) => toRoleView(role)), total };
+    const matched = await this.roles.findMatching(query);
+    const visible = isRootActor(operator)
+      ? matched
+      : await this.keepWithin(matched, operator, ROLE_LIST_PERMISSION);
+    const start = (query.pageNum - 1) * query.pageSize;
+    const page = visible.slice(start, start + query.pageSize);
+    return { rows: page.map((role) => toRoleView(role)), total: visible.length };
   }
 
   async options(): Promise<RoleView[]> {
@@ -44,7 +67,8 @@ export class RoleService {
     return rows.map((role) => toRoleView(role));
   }
 
-  async findOne(roleId: number): Promise<RoleView> {
+  async findOne(roleId: number, operator: ScopeActor): Promise<RoleView> {
+    await this.checkRoleDataScope(roleId, operator, ROLE_QUERY_PERMISSION);
     return toRoleView(await this.require(roleId), true);
   }
 
@@ -78,15 +102,17 @@ export class RoleService {
       }));
   }
 
-  async allocatedUsers(query: AllocatedUserQuery) {
-    await this.require(query.roleId);
-    const [rows, total] = await this.roles.findAllocatedUsers(query);
+  async allocatedUsers(query: AllocatedUserQuery, operator: ScopeActor) {
+    await this.checkRoleDataScope(query.roleId, operator, ROLE_LIST_PERMISSION);
+    const scope = userDataScope(operator, ROLE_LIST_PERMISSION);
+    const [rows, total] = await this.roles.findAllocatedUsers(query, scope);
     return { rows: rows.map(toAllocatedUser), total };
   }
 
-  async unallocatedUsers(query: AllocatedUserQuery) {
-    await this.require(query.roleId);
-    const [rows, total] = await this.roles.findUnallocatedUsers(query);
+  async unallocatedUsers(query: AllocatedUserQuery, operator: ScopeActor) {
+    await this.checkRoleDataScope(query.roleId, operator, ROLE_LIST_PERMISSION);
+    const scope = userDataScope(operator, ROLE_LIST_PERMISSION);
+    const [rows, total] = await this.roles.findUnallocatedUsers(query, scope);
     return { rows: rows.map(toAllocatedUser), total };
   }
 
@@ -122,55 +148,76 @@ export class RoleService {
     };
   }
 
-  async create(input: CreateRole, operator?: ScopeActor): Promise<void> {
+  async create(input: CreateRole, operator: ScopeActor): Promise<void> {
+    await this.assertGrant(
+      input.permissionIds,
+      input.dataScope,
+      [],
+      operator,
+      ROLE_ADD_PERMISSION,
+    );
     await this.assertUnique(input.roleName, input.roleKey);
-    await this.assertPermissions(input.permissionIds);
     await this.roles.add({
       ...input,
       remark: input.remark ?? null,
-      operatorName: operator?.userName ?? '',
+      operatorName: operator.userName,
     });
   }
 
-  async update(input: UpdateRole, operator?: ScopeActor): Promise<void> {
+  async update(input: UpdateRole, operator: ScopeActor): Promise<void> {
+    await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const current = await this.require(input.roleId);
     this.assertOperable(current.isRoot);
+    const deptIds =
+      input.dataScope === DATA_SCOPE_CUSTOM
+        ? current.depts.getItems().map((dept) => dept.deptId)
+        : [];
+    await this.assertGrant(
+      input.permissionIds,
+      input.dataScope,
+      deptIds,
+      operator,
+      ROLE_EDIT_PERMISSION,
+    );
     await this.assertUnique(input.roleName, input.roleKey, input.roleId);
-    await this.assertPermissions(input.permissionIds);
     await this.roles.update(input.roleId, {
       ...input,
       remark: input.remark ?? null,
-      operatorName: operator?.userName ?? '',
+      operatorName: operator.userName,
     });
   }
 
-  async changeStatus(input: RoleStatus, operator?: ScopeActor): Promise<void> {
+  async changeStatus(input: RoleStatus, operator: ScopeActor): Promise<void> {
+    await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const current = await this.require(input.roleId);
     this.assertOperable(current.isRoot);
     await this.roles.updateStatus(
       input.roleId,
       input.status,
-      operator?.userName ?? '',
+      operator.userName,
     );
   }
 
-  async authDataScope(input: RoleDataScope, operator?: ScopeActor): Promise<void> {
+  async authDataScope(input: RoleDataScope, operator: ScopeActor): Promise<void> {
+    await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const current = await this.require(input.roleId);
     this.assertOperable(current.isRoot);
-    await this.assertDepts(input.deptIds);
+    const deptIds = input.dataScope === DATA_SCOPE_CUSTOM ? input.deptIds : [];
+    await this.assertGrant([], input.dataScope, deptIds, operator, ROLE_EDIT_PERMISSION);
     const saved = await this.roles.authDataScope(input.roleId, {
       dataScope: input.dataScope,
       deptCheckStrictly: input.deptCheckStrictly,
-      deptIds: input.dataScope === '2' ? input.deptIds : [],
-      operatorName: operator?.userName ?? '',
+      deptIds,
+      operatorName: operator.userName,
     });
     if (!saved) {
       throw new BizException('角色不存在', 404);
     }
   }
 
-  async remove(roleIds: number[], operator?: ScopeActor): Promise<void> {
+  async remove(roleIds: number[], operator: ScopeActor): Promise<void> {
     for (const roleId of roleIds) {
+      await this.checkRoleDataScope(roleId, operator, ROLE_REMOVE_PERMISSION);
       const role = await this.require(roleId);
       this.assertOperable(role.isRoot);
       const used = await this.roles.countUsers(roleId);
@@ -178,30 +225,43 @@ export class RoleService {
         throw new BizException(`${role.roleName}已分配,不能删除`);
       }
     }
-    await this.roles.softDelete(roleIds, operator?.userName ?? '');
+    await this.roles.softDelete(roleIds, operator.userName);
   }
 
-  async cancelAuth(input: CancelAuth): Promise<void> {
+  async cancelAuth(input: CancelAuth, operator: ScopeActor): Promise<void> {
+    await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const role = await this.require(input.roleId);
     this.assertOperable(role.isRoot);
+    await this.assertUsersInScope([input.userId], operator, ROLE_EDIT_PERMISSION);
     await this.roles.cancelUser(input.roleId, input.userId);
   }
 
-  async cancelAuthAll(input: BatchAuth): Promise<void> {
+  async cancelAuthAll(input: BatchAuth, operator: ScopeActor): Promise<void> {
+    await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const role = await this.require(input.roleId);
     this.assertOperable(role.isRoot);
+    await this.assertUsersInScope(input.userIds, operator, ROLE_EDIT_PERMISSION);
     await this.roles.cancelUsers(input.roleId, input.userIds);
   }
 
-  async grantAuth(input: BatchAuth): Promise<void> {
+  async grantAuth(input: BatchAuth, operator: ScopeActor): Promise<void> {
+    await this.checkRoleDataScope(input.roleId, operator, ROLE_EDIT_PERMISSION);
     const role = await this.require(input.roleId);
     this.assertOperable(role.isRoot);
+    await this.assertRoleCovered(role, operator, ROLE_EDIT_PERMISSION);
     await this.assertUsers(input.userIds);
+    await this.assertUsersInScope(input.userIds, operator, ROLE_EDIT_PERMISSION);
     await this.roles.grantUsers(input.roleId, input.userIds);
   }
 
-  /** 分配角色前的校验，供用户维护调用。 */
-  async assertAssignable(roleIds: number[], operator?: ScopeActor): Promise<void> {
+  /**
+   * 分配已有角色。非超管不能分配 is_root，也不能把超出自己权限或数据范围的角色授出去。
+   */
+  async assertAssignable(
+    roleIds: number[],
+    operator: ScopeActor,
+    permission: string,
+  ): Promise<void> {
     if (roleIds.length === 0) {
       return;
     }
@@ -210,12 +270,107 @@ export class RoleService {
     if (roles.length !== unique.length) {
       throw new BizException('角色不存在或已删除');
     }
-    const operatorIsRoot = operator?.roles.some(
-      (role) => role.isRoot === 1 && role.status === STATUS_NORMAL,
-    );
-    if (roles.some((role) => role.isRoot === 1) && !operatorIsRoot) {
+    if (roles.some((role) => role.isRoot === 1) && !isRootActor(operator)) {
       throw new BizException('不允许分配超级管理员角色');
     }
+    for (const role of roles) {
+      if (role.isRoot === 1) {
+        continue;
+      }
+      await this.assertRoleCovered(role, operator, permission);
+    }
+  }
+
+  private async assertRoleCovered(
+    role: Role,
+    operator: ScopeActor,
+    permission: string,
+  ) {
+    if (!dataScopeWithinActor(operator, role.dataScope, permission)) {
+      throw new BizException('不允许分配超出自身的数据权限');
+    }
+    if (!grantsWithinActor(operator, this.enabledPermissionCodes(role))) {
+      throw new BizException('不允许分配超出自身的权限');
+    }
+    if (role.dataScope === DATA_SCOPE_CUSTOM) {
+      await this.assertDeptsInScope(
+        role.depts.getItems().map((dept) => dept.deptId),
+        operator,
+        permission,
+      );
+    }
+  }
+
+  /**
+   * 非超管只能查看和操作落在自己上限内的角色：不是 is_root，权限码是子集，数据范围不更宽，自定义部门在可见范围内。
+   * permission 用本次操作的权限码，数据范围按这个权限码上的宽度比较。
+   */
+  async checkRoleDataScope(
+    roleId: number,
+    operator: ScopeActor,
+    permission: string,
+  ): Promise<void> {
+    if (isRootActor(operator)) {
+      return;
+    }
+    const role = await this.roles.findById(roleId);
+    if (!role || !(await this.roleWithinActor(role, operator, permission))) {
+      throw new BizException('没有权限访问角色数据！');
+    }
+  }
+
+  private async keepWithin(
+    roles: Role[],
+    operator: ScopeActor,
+    permission: string,
+  ): Promise<Role[]> {
+    const visible: Role[] = [];
+    for (const role of roles) {
+      if (await this.roleWithinActor(role, operator, permission)) {
+        visible.push(role);
+      }
+    }
+    return visible;
+  }
+
+  /** 角色当前内容没有超出操作者在 permission 上的上限。 */
+  private async roleWithinActor(
+    role: Role,
+    operator: ScopeActor,
+    permission: string,
+  ): Promise<boolean> {
+    if (role.isRoot === 1) {
+      return false;
+    }
+    if (!dataScopeWithinActor(operator, role.dataScope, permission)) {
+      return false;
+    }
+    if (!grantsWithinActor(operator, this.enabledPermissionCodes(role))) {
+      return false;
+    }
+    if (role.dataScope !== DATA_SCOPE_CUSTOM) {
+      return true;
+    }
+    try {
+      await this.assertDeptsInScope(
+        role.depts.getItems().map((dept) => dept.deptId),
+        operator,
+        permission,
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof BizException) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  private enabledPermissionCodes(role: Role): string[] {
+    return role.permissions
+      .getItems()
+      .filter((item) => item.status === STATUS_NORMAL && item.code !== '')
+      .map((item) => item.code);
   }
 
   private async require(roleId: number) {
@@ -247,19 +402,73 @@ export class RoleService {
     }
   }
 
-  private async assertPermissions(permissionIds: number[]) {
+  private async assertGrant(
+    permissionIds: number[],
+    dataScope: string,
+    deptIds: number[],
+    operator: ScopeActor,
+    permission: string,
+  ) {
+    if (!dataScopeWithinActor(operator, dataScope, permission)) {
+      throw new BizException('不允许分配超出自身的数据权限');
+    }
     const unique = [...new Set(permissionIds)];
-    const found = await this.roles.countPermissions(unique);
-    if (found !== unique.length) {
+    const found =
+      unique.length === 0 ? [] : await this.permissions.findByIds(unique);
+    if (found.length !== unique.length) {
       throw new BizException('权限不存在');
+    }
+    if (!grantsWithinActor(operator, found.map((item) => item.code))) {
+      throw new BizException('不允许分配超出自身的权限');
+    }
+    if (dataScope === DATA_SCOPE_CUSTOM) {
+      await this.assertDeptsInScope(deptIds, operator, permission);
     }
   }
 
-  private async assertDepts(deptIds: number[]) {
+  private async assertDeptsInScope(
+    deptIds: number[],
+    operator: ScopeActor,
+    permission: string,
+  ) {
     const unique = [...new Set(deptIds)];
+    if (unique.length === 0) {
+      return;
+    }
     const found = await this.depts.findByIds(unique);
     if (found.length !== unique.length) {
       throw new BizException('部门不存在或已删除');
+    }
+    if (isRootActor(operator)) {
+      return;
+    }
+    const scope = deptDataScope(operator, permission);
+    if (!scope) {
+      return;
+    }
+    for (const deptId of unique) {
+      const row = await this.depts.findScoped(deptId, scope);
+      if (!row) {
+        throw new BizException('没有权限访问部门数据！');
+      }
+    }
+  }
+
+  private async assertUsersInScope(
+    userIds: number[],
+    operator: ScopeActor,
+    permission: string,
+  ) {
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0 || isRootActor(operator)) {
+      return;
+    }
+    const visible = await this.users.filterVisibleIds(
+      unique,
+      userDataScope(operator, permission),
+    );
+    if (visible.length !== unique.length) {
+      throw new BizException('没有权限访问用户数据！');
     }
   }
 

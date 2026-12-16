@@ -31,6 +31,18 @@ export class LogininforService {
     await this.cache.clearPwdErrCnt(userName);
   }
 
+  /** 登录成功/失败异步落库用；不抛给调用方。 */
+  async record(input: {
+    userName: string;
+    status: '0' | '1';
+    msg: string;
+    ipaddr: string;
+    browser?: string;
+    os?: string;
+  }): Promise<void> {
+    await this.logs.add(input);
+  }
+
   private assertRange(begin?: string, end?: string) {
     try {
       if (begin) {

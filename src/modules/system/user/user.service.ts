@@ -1,12 +1,19 @@
+import { PasswordHasher } from '@nestjs/authentication';
 import { Injectable } from '@nestjs/common';
 import { AJAX_SUCCESS_CODE } from '../../../common/response/ajax-result.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { buildTreeSelect, TreeSelect } from '../../../common/tree.js';
 import { DeptRepository } from '../dept/dept.repository.js';
+import { DeptService } from '../dept/dept.service.js';
 import { PostRepository } from '../post/post.repository.js';
 import { RoleService } from '../role/role.service.js';
-import { isRootActor, ScopeActor, userDataScope } from '../shared/data-scope.js';
+import {
+  deptDataScope,
+  isRootActor,
+  ScopeActor,
+  userDataScope,
+} from '../shared/data-scope.js';
 import { ROOT_USER_ID, STATUS_NORMAL } from '../shared/status.js';
 import { toPostBrief, toUserView } from './user.mapper.js';
 import { UserRepository } from './user.repository.js';
@@ -15,12 +22,19 @@ import {
   CreateUser,
   DeptTreeQuery,
   ResetPassword,
+  UpdateProfile,
+  UpdatePwd,
   UpdateUser,
   UserListQuery,
   UserStatus,
 } from './user.schemas.js';
 
 const USER_LIST_PERMISSION = 'system:user:list';
+const USER_QUERY_PERMISSION = 'system:user:query';
+const USER_ADD_PERMISSION = 'system:user:add';
+const USER_EDIT_PERMISSION = 'system:user:edit';
+const USER_REMOVE_PERMISSION = 'system:user:remove';
+const USER_RESET_PERMISSION = 'system:user:resetPwd';
 
 @Injectable()
 export class UserService {
@@ -29,20 +43,20 @@ export class UserService {
     private readonly roles: RoleService,
     private readonly posts: PostRepository,
     private readonly depts: DeptRepository,
+    private readonly deptService: DeptService,
+    private readonly hasher: PasswordHasher,
   ) {}
 
-  async list(query: UserListQuery, operator?: ScopeActor) {
-    // 认证接入后传入 operator，才会按 data_scope 收窄；is_root 角色不受限。
+  async list(query: UserListQuery, operator: ScopeActor) {
     this.assertRange(query.beginTime, query.endTime);
-    const scope = operator
-      ? userDataScope(operator, USER_LIST_PERMISSION)
-      : null;
+    const scope = userDataScope(operator, USER_LIST_PERMISSION);
     const [rows, total] = await this.users.findPage(query, scope);
     return { rows: rows.map((user) => toUserView(user)), total };
   }
 
-  async deptTree(query: DeptTreeQuery): Promise<TreeSelect[]> {
-    const depts = await this.depts.findList(query);
+  async deptTree(query: DeptTreeQuery, operator: ScopeActor): Promise<TreeSelect[]> {
+    const scope = deptDataScope(operator, USER_LIST_PERMISSION);
+    const depts = await this.depts.findList(query, scope);
     return buildTreeSelect(
       depts.map((dept) => ({
         id: dept.deptId,
@@ -58,9 +72,9 @@ export class UserService {
    * 新增表单（无 userId）或用户详情。
    * 顶层 roles / posts 供下拉；详情另带 data、roleIds、postIds。
    */
-  async form(userId?: number, operator?: ScopeActor) {
+  async form(userId: number | undefined, operator: ScopeActor) {
     if (userId != null) {
-      await this.assertVisible(userId, operator);
+      await this.assertVisible(userId, operator, USER_QUERY_PERMISSION);
     }
     const user = userId == null ? null : await this.require(userId);
     const [roleOptions, postOptions] = await Promise.all([
@@ -92,8 +106,8 @@ export class UserService {
     return payload;
   }
 
-  async authRoleForm(userId: number, operator?: ScopeActor) {
-    await this.assertVisible(userId, operator);
+  async authRoleForm(userId: number, operator: ScopeActor) {
+    await this.assertVisible(userId, operator, USER_QUERY_PERMISSION);
     const user = await this.require(userId);
     const roles = await this.roles.grantOptions(userId);
     return {
@@ -126,78 +140,77 @@ export class UserService {
     };
   }
 
-  async create(input: CreateUser, operator?: ScopeActor): Promise<void> {
-    // 口令按调用方传入的字符串保存。哈希放在认证层，不在这里做。
+  async create(input: CreateUser, operator: ScopeActor): Promise<void> {
     await this.assertUnique(input);
-    await this.assertDept(input.deptId ?? null);
+    await this.assertDept(input.deptId ?? null, operator, USER_ADD_PERMISSION);
     await this.assertPosts(input.postIds);
-    await this.roles.assertAssignable(input.roleIds, operator);
+    await this.roles.assertAssignable(input.roleIds, operator, USER_ADD_PERMISSION);
     await this.users.add({
       ...input,
       deptId: input.deptId ?? null,
       remark: input.remark ?? null,
-      password: input.password,
-      operatorName: operator?.userName ?? '',
+      password: await this.hasher.hash(input.password),
+      operatorName: operator.userName,
     });
   }
 
-  async update(input: UpdateUser, operator?: ScopeActor): Promise<void> {
+  async update(input: UpdateUser, operator: ScopeActor): Promise<void> {
     this.assertOperable(input.userId);
-    await this.assertVisible(input.userId, operator);
+    await this.assertVisible(input.userId, operator, USER_EDIT_PERMISSION);
     await this.require(input.userId);
     await this.assertUnique(input, input.userId);
-    await this.assertDept(input.deptId ?? null);
+    await this.assertDept(input.deptId ?? null, operator, USER_EDIT_PERMISSION);
     await this.assertPosts(input.postIds);
-    await this.roles.assertAssignable(input.roleIds, operator);
+    await this.roles.assertAssignable(input.roleIds, operator, USER_EDIT_PERMISSION);
     await this.users.update(input.userId, {
       ...input,
       deptId: input.deptId ?? null,
       remark: input.remark ?? null,
-      operatorName: operator?.userName ?? '',
+      operatorName: operator.userName,
     });
   }
 
-  async remove(userIds: number[], operator?: ScopeActor): Promise<void> {
+  async remove(userIds: number[], operator: ScopeActor): Promise<void> {
     for (const userId of userIds) {
-      if (operator && operator.userId === userId) {
+      this.assertOperable(userId);
+      if (operator.userId === userId) {
         throw new BizException('当前用户不能删除');
       }
-      this.assertOperable(userId);
-      await this.assertVisible(userId, operator);
+      await this.assertVisible(userId, operator, USER_REMOVE_PERMISSION);
     }
-    await this.users.softDelete(userIds, operator?.userName ?? '');
+    await this.users.softDelete(userIds, operator.userName);
   }
 
-  async changeStatus(input: UserStatus, operator?: ScopeActor): Promise<void> {
+  async changeStatus(input: UserStatus, operator: ScopeActor): Promise<void> {
     this.assertOperable(input.userId);
-    await this.assertVisible(input.userId, operator);
+    await this.assertVisible(input.userId, operator, USER_EDIT_PERMISSION);
     const saved = await this.users.updateStatus(
       input.userId,
       input.status,
-      operator?.userName ?? '',
+      operator.userName,
     );
     if (!saved) {
       throw new BizException('用户不存在', 404);
     }
   }
 
-  async resetPassword(input: ResetPassword, operator?: ScopeActor): Promise<void> {
+  async resetPassword(input: ResetPassword, operator: ScopeActor): Promise<void> {
     this.assertOperable(input.userId);
-    await this.assertVisible(input.userId, operator);
+    await this.assertVisible(input.userId, operator, USER_RESET_PERMISSION);
     const saved = await this.users.resetPassword(
       input.userId,
-      input.password,
-      operator?.userName ?? '',
+      await this.hasher.hash(input.password),
+      operator.userName,
     );
     if (!saved) {
       throw new BizException('用户不存在', 404);
     }
   }
 
-  async assignRoles(input: AssignRole, operator?: ScopeActor): Promise<void> {
+  async assignRoles(input: AssignRole, operator: ScopeActor): Promise<void> {
     this.assertOperable(input.userId);
-    await this.assertVisible(input.userId, operator);
-    await this.roles.assertAssignable(input.roleIds, operator);
+    await this.assertVisible(input.userId, operator, USER_EDIT_PERMISSION);
+    await this.roles.assertAssignable(input.roleIds, operator, USER_EDIT_PERMISSION);
     const saved = await this.users.replaceRoles(input.userId, input.roleIds);
     if (!saved) {
       throw new BizException('用户不存在', 404);
@@ -211,8 +224,92 @@ export class UserService {
     }
   }
 
+  async profile(userId: number) {
+    const user = await this.require(userId);
+    const roleGroup = user.roles
+      .getItems()
+      .map((role) => role.roleName)
+      .join(',');
+    const postGroup = user.posts
+      .getItems()
+      .map((post) => post.postName)
+      .join(',');
+    return {
+      code: AJAX_SUCCESS_CODE,
+      msg: '操作成功',
+      data: toUserView(user, true),
+      roleGroup,
+      postGroup,
+    };
+  }
+
+  async updateProfile(userId: number, input: UpdateProfile): Promise<void> {
+    await this.assertUnique(
+      {
+        userName: (await this.require(userId)).userName,
+        phonenumber: input.phonenumber,
+        email: input.email,
+      },
+      userId,
+    );
+    const saved = await this.users.updateProfile(userId, input);
+    if (!saved) {
+      throw new BizException('修改个人信息异常，请联系管理员');
+    }
+  }
+
+  async updatePwd(userId: number, input: UpdatePwd): Promise<void> {
+    const user = await this.require(userId);
+    const ok = await this.hasher.verify(input.oldPassword, user.password);
+    if (!ok) {
+      throw new BizException('修改密码失败，旧密码错误');
+    }
+    if (await this.hasher.verify(input.newPassword, user.password)) {
+      throw new BizException('新密码不能与旧密码相同');
+    }
+    const saved = await this.users.resetPassword(
+      userId,
+      await this.hasher.hash(input.newPassword),
+      user.userName,
+    );
+    if (!saved) {
+      throw new BizException('修改密码异常，请联系管理员');
+    }
+  }
+
+  /** 开放注册：无角色岗位，nickName 同用户名。 */
+  async register(userName: string, password: string): Promise<void> {
+    await this.assertUnique({
+      userName,
+      phonenumber: '',
+      email: '',
+    });
+    await this.users.add({
+      userName,
+      nickName: userName,
+      email: '',
+      phonenumber: '',
+      sex: '0',
+      status: '0',
+      deptId: null,
+      remark: null,
+      roleIds: [],
+      postIds: [],
+      password: await this.hasher.hash(password),
+      operatorName: '',
+    });
+  }
+
   async recordLogin(userId: number, loginIp: string, loginDate = new Date()): Promise<void> {
     await this.users.updateLogin(userId, loginIp, loginDate);
+  }
+
+  /** 认证层重哈希 / 改密后写回，不走业务校验。 */
+  async updatePasswordHash(userId: number, passwordHash: string): Promise<void> {
+    const saved = await this.users.resetPassword(userId, passwordHash, '');
+    if (!saved) {
+      throw new BizException('用户不存在', 404);
+    }
   }
 
   private async require(userId: number) {
@@ -229,11 +326,16 @@ export class UserService {
     }
   }
 
-  private async assertVisible(userId: number, operator?: ScopeActor) {
-    if (!operator || isRootActor(operator)) {
+  /** 目标用户必须落在操作者该权限码对应的数据范围内。 */
+  async assertVisible(
+    userId: number,
+    operator: ScopeActor,
+    permission: string,
+  ) {
+    if (isRootActor(operator)) {
       return;
     }
-    const scope = userDataScope(operator, USER_LIST_PERMISSION);
+    const scope = userDataScope(operator, permission);
     const [rows] = await this.users.findPage(
       { pageNum: 1, pageSize: 1, isAsc: 'asc' },
       scope,
@@ -266,7 +368,11 @@ export class UserService {
     }
   }
 
-  private async assertDept(deptId: number | null) {
+  private async assertDept(
+    deptId: number | null,
+    operator: ScopeActor,
+    permission: string,
+  ) {
     if (deptId == null) {
       return;
     }
@@ -274,6 +380,7 @@ export class UserService {
     if (!dept) {
       throw new BizException('部门不存在或已删除');
     }
+    await this.deptService.checkDeptDataScope(deptId, operator, permission);
   }
 
   private async assertPosts(postIds: number[]) {

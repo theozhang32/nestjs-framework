@@ -1,3 +1,4 @@
+import { MikroORM } from '@mikro-orm/core';
 import { Test } from '@nestjs/testing';
 import { OperLogRepository } from '../../../../src/modules/system/operlog/operlog.repository.js';
 import { OperLogService } from '../../../../src/modules/system/operlog/operlog.service.js';
@@ -7,6 +8,7 @@ describe('OperLogService', () => {
     findPage: vi.fn(),
     deleteByIds: vi.fn(),
     clean: vi.fn(),
+    add: vi.fn(),
   };
 
   let service: OperLogService;
@@ -16,6 +18,7 @@ describe('OperLogService', () => {
     const module = await Test.createTestingModule({
       providers: [
         OperLogService,
+        { provide: MikroORM, useValue: { em: {} } },
         { provide: OperLogRepository, useValue: logs },
       ],
     }).compile();

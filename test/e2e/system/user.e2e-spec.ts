@@ -19,7 +19,7 @@ describe('System User (e2e)', () => {
   });
 
   it('用户列表', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: '/system/user/list?pageNum=1&pageSize=10',
     });
@@ -32,7 +32,7 @@ describe('System User (e2e)', () => {
   });
 
   it('部门树', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: '/system/user/deptTree',
     });
@@ -42,7 +42,7 @@ describe('System User (e2e)', () => {
   });
 
   it('用户详情带角色岗位', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: `/system/user/${seed.commonUser.userId}`,
     });
@@ -54,7 +54,7 @@ describe('System User (e2e)', () => {
   });
 
   it('不能删除超管用户', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'DELETE',
       url: `/system/user/${seed.admin.userId}`,
     });
@@ -64,7 +64,7 @@ describe('System User (e2e)', () => {
   });
 
   it('新增用户（登录账号唯一）', async () => {
-    const duplicate = await ctx.app.inject({
+    const duplicate = await ctx.injectAs(seed.admin.userId, {
       method: 'POST',
       url: '/system/user',
       headers: { 'content-type': 'application/json' },
@@ -83,7 +83,7 @@ describe('System User (e2e)', () => {
     });
     expect(JSON.parse(duplicate.body).code).not.toBe(0);
 
-    const created = await ctx.app.inject({
+    const created = await ctx.injectAs(seed.admin.userId, {
       method: 'POST',
       url: '/system/user',
       headers: { 'content-type': 'application/json' },
@@ -102,12 +102,23 @@ describe('System User (e2e)', () => {
     });
     expect(JSON.parse(created.body).code).toBe(0);
 
-    const list = await ctx.app.inject({
+    const list = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: '/system/user/list?userName=alice&pageNum=1&pageSize=10',
     });
     const body = JSON.parse(list.body);
     expect(body.rows).toHaveLength(1);
     expect(body.rows[0].nickName).toBe('爱丽丝');
+
+    const logs = await ctx.injectAs(seed.admin.userId, {
+      method: 'GET',
+      url: '/monitor/operlog/list?title=用户管理&pageNum=1&pageSize=10',
+    });
+    const logBody = JSON.parse(logs.body);
+    expect(logBody.code).toBe(0);
+    expect(logBody.total).toBeGreaterThanOrEqual(1);
+    expect(logBody.rows.some((row: { businessType: number }) => row.businessType === 1)).toBe(
+      true,
+    );
   });
 });

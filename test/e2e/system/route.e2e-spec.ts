@@ -19,7 +19,7 @@ describe('System Route (e2e)', () => {
   });
 
   it('路由列表与树', async () => {
-    const list = await ctx.app.inject({
+    const list = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: '/system/route/list',
     });
@@ -29,7 +29,7 @@ describe('System Route (e2e)', () => {
       expect.arrayContaining(['System', 'User']),
     );
 
-    const tree = await ctx.app.inject({
+    const tree = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: '/system/route/treeselect',
     });
@@ -40,7 +40,7 @@ describe('System Route (e2e)', () => {
   });
 
   it('按用户权限过滤可访问路由树', async () => {
-    const adminTree = await ctx.app.inject({
+    const adminTree = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: `/system/route/user/${seed.admin.userId}`,
     });
@@ -48,7 +48,7 @@ describe('System Route (e2e)', () => {
     expect(adminBody.code).toBe(0);
     expect(adminBody.data[0]?.children?.[0]?.name).toBe('User');
 
-    const commonTree = await ctx.app.inject({
+    const commonTree = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: `/system/route/user/${seed.commonUser.userId}`,
     });
@@ -58,7 +58,7 @@ describe('System Route (e2e)', () => {
   });
 
   it('有子路由时不能删目录', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'DELETE',
       url: `/system/route/${seed.groupRoute.routeId}`,
     });
@@ -68,7 +68,7 @@ describe('System Route (e2e)', () => {
   });
 
   it('新增页面路由并校验组件必填', async () => {
-    const bad = await ctx.app.inject({
+    const bad = await ctx.injectAs(seed.admin.userId, {
       method: 'POST',
       url: '/system/route',
       headers: { 'content-type': 'application/json' },
@@ -86,7 +86,7 @@ describe('System Route (e2e)', () => {
     });
     expect(JSON.parse(bad.body).msg).toContain('组件');
 
-    const ok = await ctx.app.inject({
+    const ok = await ctx.injectAs(seed.admin.userId, {
       method: 'POST',
       url: '/system/route',
       headers: { 'content-type': 'application/json' },

@@ -1,3 +1,4 @@
+import { PasswordHasher } from '@nestjs/authentication';
 import { EntityManager } from '@mikro-orm/core';
 import { Dept } from '../../src/modules/system/dept/dept.entity.js';
 import { Permission } from '../../src/modules/system/permission/permission.entity.js';
@@ -6,6 +7,8 @@ import { Role } from '../../src/modules/system/role/role.entity.js';
 import { Route } from '../../src/modules/system/route/route.entity.js';
 import { User } from '../../src/modules/system/user/user.entity.js';
 import { DEL_EXISTS } from '../../src/modules/system/shared/status.js';
+
+const seedHasher = new PasswordHasher({ logN: 10 });
 
 export type SystemSeed = {
   admin: User;
@@ -23,6 +26,10 @@ export type SystemSeed = {
 /** 写入权限体系最小闭环数据，供 e2e 串联校验。 */
 export async function seedSystem(em: EntityManager): Promise<SystemSeed> {
   const now = new Date();
+  const [adminPassword, ryPassword] = await Promise.all([
+    seedHasher.hash('admin123'),
+    seedHasher.hash('ry123'),
+  ]);
 
   const dept = em.create(Dept, {
     parentId: 0,
@@ -98,7 +105,7 @@ export async function seedSystem(em: EntityManager): Promise<SystemSeed> {
     phonenumber: '13800000001',
     sex: '0',
     avatar: '',
-    password: 'admin123',
+    password: adminPassword,
     status: '0',
     delFlag: DEL_EXISTS,
     loginIp: '',
@@ -117,7 +124,7 @@ export async function seedSystem(em: EntityManager): Promise<SystemSeed> {
     phonenumber: '13800000002',
     sex: '0',
     avatar: '',
-    password: 'ry123',
+    password: ryPassword,
     status: '0',
     delFlag: DEL_EXISTS,
     loginIp: '',

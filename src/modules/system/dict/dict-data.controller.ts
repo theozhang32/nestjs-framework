@@ -1,3 +1,4 @@
+import { Can } from '@nestjs/authorization';
 import {
   Body,
   Controller,
@@ -11,6 +12,9 @@ import {
   Query,
 } from '@nestjs/common';
 import { idListSchema, idSchema } from '../../../common/schemas/ids.js';
+import { RequirePerm } from '../../auth/require-perm.js';
+import { OperLog } from '../operlog/oper-log.decorator.js';
+import { BusinessType } from '../operlog/oper-log.types.js';
 import { DictDataService } from './dict-data.service.js';
 import { DictTypeService } from './dict-type.service.js';
 import {
@@ -32,11 +36,13 @@ export class DictDataController {
     private readonly types: DictTypeService,
   ) {}
 
+  @RequirePerm('system:dict:list')
   @Get('list')
   list(@Query({ schema: dictDataListQuerySchema }) query: DictDataListQuery) {
     return this.data.list(query);
   }
 
+  @Can.Anyone()
   @Get('type/:dictType')
   byType(
     @Param('dictType', { schema: dictTypeParamSchema }) dictType: string,
@@ -44,22 +50,29 @@ export class DictDataController {
     return this.types.dataByType(dictType);
   }
 
+  @RequirePerm('system:dict:query')
   @Get(':dictCode')
   findOne(@Param('dictCode', { schema: idSchema }) dictCode: number) {
     return this.data.findOne(dictCode);
   }
 
+  @OperLog({ title: '字典数据', businessType: BusinessType.INSERT })
+  @RequirePerm('system:dict:add')
   @Post()
   @HttpCode(HttpStatus.OK)
   create(@Body({ schema: createDictDataSchema }) body: CreateDictData) {
     return this.data.create(body);
   }
 
+  @OperLog({ title: '字典数据', businessType: BusinessType.UPDATE })
+  @RequirePerm('system:dict:edit')
   @Put()
   update(@Body({ schema: updateDictDataSchema }) body: UpdateDictData) {
     return this.data.update(body);
   }
 
+  @OperLog({ title: '字典数据', businessType: BusinessType.DELETE })
+  @RequirePerm('system:dict:remove')
   @Delete(':dictCodes')
   remove(@Param('dictCodes', { schema: idListSchema }) dictCodes: number[]) {
     return this.data.remove(dictCodes);

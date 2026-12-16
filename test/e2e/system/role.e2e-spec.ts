@@ -19,7 +19,7 @@ describe('System Role (e2e)', () => {
   });
 
   it('列表含种子角色', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: '/system/role/list?pageNum=1&pageSize=10',
     });
@@ -32,7 +32,7 @@ describe('System Role (e2e)', () => {
   });
 
   it('用户角色编码', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: `/system/role/user/${seed.commonUser.userId}`,
     });
@@ -42,7 +42,7 @@ describe('System Role (e2e)', () => {
   });
 
   it('不能删除超管角色', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'DELETE',
       url: `/system/role/${seed.rootRole.roleId}`,
     });
@@ -52,7 +52,7 @@ describe('System Role (e2e)', () => {
   });
 
   it('新增角色并绑定权限', async () => {
-    const created = await ctx.app.inject({
+    const created = await ctx.injectAs(seed.admin.userId, {
       method: 'POST',
       url: '/system/role',
       headers: { 'content-type': 'application/json' },
@@ -68,7 +68,7 @@ describe('System Role (e2e)', () => {
     });
     expect(JSON.parse(created.body).code).toBe(0);
 
-    const list = await ctx.app.inject({
+    const list = await ctx.injectAs(seed.admin.userId, {
       method: 'GET',
       url: '/system/role/list?roleKey=tester&pageNum=1&pageSize=10',
     });
@@ -78,7 +78,7 @@ describe('System Role (e2e)', () => {
   });
 
   it('已分配用户的角色不能删除', async () => {
-    const result = await ctx.app.inject({
+    const result = await ctx.injectAs(seed.admin.userId, {
       method: 'DELETE',
       url: `/system/role/${seed.commonRole.roleId}`,
     });

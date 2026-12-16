@@ -1,11 +1,28 @@
 import { Test } from '@nestjs/testing';
 import { DeptRepository } from '../../../../src/modules/system/dept/dept.repository.js';
 import { DeptService } from '../../../../src/modules/system/dept/dept.service.js';
+import type { ScopeActor } from '../../../../src/modules/system/shared/data-scope.js';
+
+const rootActor: ScopeActor = {
+  userId: 1,
+  userName: 'admin',
+  deptId: 100,
+  roles: [
+    {
+      roleId: 1,
+      status: '0',
+      isRoot: 1,
+      dataScope: '1',
+      permissionCodes: [],
+    },
+  ],
+};
 
 describe('DeptService', () => {
   const depts = {
     findList: vi.fn(),
     findById: vi.fn(),
+    findScoped: vi.fn(),
     findByName: vi.fn(),
     countChildren: vi.fn(),
     countNormalChildren: vi.fn(),
@@ -34,12 +51,15 @@ describe('DeptService', () => {
   it('同级部门名称重复时拒绝新增', async () => {
     depts.findByName.mockResolvedValue({ deptId: 2, deptName: '研发' });
     await expect(
-      service.create({
-        parentId: 100,
-        deptName: '研发',
-        orderNum: 1,
-        status: '0',
-      }),
+      service.create(
+        {
+          parentId: 100,
+          deptName: '研发',
+          orderNum: 1,
+          status: '0',
+        },
+        rootActor,
+      ),
     ).rejects.toThrow("新增部门「研发」失败，部门名称已存在");
     expect(depts.add).not.toHaveBeenCalled();
   });
@@ -52,7 +72,7 @@ describe('DeptService', () => {
       status: '0',
     });
     depts.countChildren.mockResolvedValue(1);
-    await expect(service.remove(100)).rejects.toThrow(
+    await expect(service.remove(100, rootActor)).rejects.toThrow(
       '存在下级部门,不允许删除',
     );
     expect(depts.softDelete).not.toHaveBeenCalled();
@@ -67,7 +87,7 @@ describe('DeptService', () => {
     });
     depts.countChildren.mockResolvedValue(0);
     depts.countUsers.mockResolvedValue(2);
-    await expect(service.remove(103)).rejects.toThrow(
+    await expect(service.remove(103, rootActor)).rejects.toThrow(
       '部门存在用户,不允许删除',
     );
   });
@@ -81,13 +101,42 @@ describe('DeptService', () => {
     depts.findByName.mockResolvedValue(null);
     depts.countNormalChildren.mockResolvedValue(1);
     await expect(
-      service.update({
-        deptId: 101,
-        parentId: 100,
-        deptName: '深圳',
-        orderNum: 1,
-        status: '1',
-      }),
+      service.update(
+        {
+          deptId: 101,
+          parentId: 100,
+          deptName: '深圳',
+          orderNum: 1,
+          status: '1',
+        },
+        rootActor,
+      ),
     ).rejects.toThrow('该部门包含未停用的子部门！');
+  });
+
+  it('删除时按删除权限校验部门范围', async () => {
+    const operator: ScopeActor = {
+      userId: 2,
+      userName: 'ry',
+      deptId: 105,
+      roles: [
+        {
+          roleId: 2,
+          status: '0',
+          isRoot: 0,
+          dataScope: '3',
+          permissionCodes: ['system:dept:remove'],
+        },
+      ],
+    };
+    depts.findScoped.mockResolvedValue(null);
+    await expect(service.remove(103, operator)).rejects.toThrow(
+      '没有权限访问部门数据！',
+    );
+    expect(depts.softDelete).not.toHaveBeenCalled();
+    expect(depts.findScoped).toHaveBeenCalledWith(
+      103,
+      expect.objectContaining({ params: [105] }),
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { MikroORM, RequestContext } from '@mikro-orm/core';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
@@ -19,13 +20,14 @@ import {
 @Injectable()
 export class DictTypeService implements OnModuleInit {
   constructor(
+    private readonly orm: MikroORM,
     private readonly types: DictTypeRepository,
     private readonly data: DictDataRepository,
     private readonly cache: SystemCache,
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.refreshCache();
+    await RequestContext.create(this.orm.em, () => this.refreshCache());
   }
 
   async list(query: DictTypeListQuery) {

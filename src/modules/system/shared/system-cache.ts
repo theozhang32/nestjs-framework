@@ -1,6 +1,7 @@
 import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  CAPTCHA_CODE_KEY,
   PWD_ERR_CNT_KEY,
   SYS_CONFIG_INDEX,
   SYS_CONFIG_KEY,
@@ -81,6 +82,18 @@ export class SystemCache {
 
   async clearPwdErrCnt(userName: string): Promise<void> {
     await this.cache.del(PWD_ERR_CNT_KEY + userName);
+  }
+
+  async getCaptcha(uuid: string): Promise<string | undefined> {
+    return this.cache.get<string>(CAPTCHA_CODE_KEY + uuid);
+  }
+
+  async setCaptcha(uuid: string, code: string, ttlMs: number): Promise<void> {
+    await this.cache.set(CAPTCHA_CODE_KEY + uuid, code, ttlMs);
+  }
+
+  async delCaptcha(uuid: string): Promise<void> {
+    await this.cache.del(CAPTCHA_CODE_KEY + uuid);
   }
 
   private async clearIndexed(indexKey: string, prefix: string): Promise<void> {

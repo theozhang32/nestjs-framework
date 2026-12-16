@@ -55,6 +55,45 @@ export class OperLogRepository extends EntityRepository<OperLog> {
     return this.nativeDelete({});
   }
 
+  async add(input: {
+    title: string;
+    businessType: number;
+    method: string;
+    requestMethod: string;
+    operatorType: number;
+    operName: string;
+    deptName: string;
+    operUrl: string;
+    operIp: string;
+    operLocation: string;
+    operParam: string;
+    jsonResult: string;
+    status: number;
+    errorMsg: string;
+    operTime: Date;
+    costTime: number;
+  }): Promise<void> {
+    const row = this.create({
+      title: input.title,
+      businessType: input.businessType,
+      method: input.method,
+      requestMethod: input.requestMethod,
+      operatorType: input.operatorType,
+      operName: input.operName,
+      deptName: input.deptName,
+      operUrl: input.operUrl,
+      operIp: input.operIp,
+      operLocation: input.operLocation,
+      operParam: input.operParam,
+      jsonResult: input.jsonResult,
+      status: input.status,
+      errorMsg: input.errorMsg,
+      operTime: input.operTime,
+      costTime: input.costTime,
+    });
+    await this.em.flush();
+  }
+
   private timeRange(begin?: string, end?: string) {
     if (!begin && !end) {
       return undefined;

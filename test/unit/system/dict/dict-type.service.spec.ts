@@ -1,3 +1,4 @@
+import { MikroORM } from '@mikro-orm/core';
 import { Test } from '@nestjs/testing';
 import { DictDataRepository } from '../../../../src/modules/system/dict/dict-data.repository.js';
 import { DictTypeRepository } from '../../../../src/modules/system/dict/dict-type.repository.js';
@@ -33,6 +34,7 @@ describe('DictTypeService', () => {
     const module = await Test.createTestingModule({
       providers: [
         DictTypeService,
+        { provide: MikroORM, useValue: {} },
         { provide: DictTypeRepository, useValue: types },
         { provide: DictDataRepository, useValue: data },
         { provide: SystemCache, useValue: cache },

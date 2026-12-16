@@ -66,3 +66,17 @@ export const assignRoleSchema = z.object({
   roleIds: z.array(z.number().int().positive()).default([]),
 });
 export type AssignRole = z.infer<typeof assignRoleSchema>;
+
+export const updateProfileSchema = z.object({
+  nickName: z.string().trim().min(1).max(30),
+  email: z.string().trim().max(50).default(''),
+  phonenumber: z.string().trim().max(11).default(''),
+  sex: z.enum(['0', '1', '2']).default('0'),
+});
+export type UpdateProfile = z.infer<typeof updateProfileSchema>;
+
+export const updatePwdSchema = z.object({
+  oldPassword: z.string().min(1).max(100),
+  newPassword: z.string().min(5).max(100),
+});
+export type UpdatePwd = z.infer<typeof updatePwdSchema>;

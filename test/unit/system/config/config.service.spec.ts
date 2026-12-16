@@ -1,3 +1,4 @@
+import { MikroORM } from '@mikro-orm/core';
 import { Test } from '@nestjs/testing';
 import { ConfigRepository } from '../../../../src/modules/system/config/config.repository.js';
 import { ConfigService } from '../../../../src/modules/system/config/config.service.js';
@@ -28,6 +29,7 @@ describe('ConfigService', () => {
     const module = await Test.createTestingModule({
       providers: [
         ConfigService,
+        { provide: MikroORM, useValue: {} },
         { provide: ConfigRepository, useValue: configs },
         { provide: SystemCache, useValue: cache },
       ],

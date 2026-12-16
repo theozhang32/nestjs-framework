@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import {
+  deptDataScope,
+  isRootActor,
+  ScopeActor,
+} from '../shared/data-scope.js';
 import { STATUS_DISABLED, STATUS_NORMAL } from '../shared/status.js';
 import { toDeptView, DeptView } from './dept.mapper.js';
 import { DeptRepository } from './dept.repository.js';
@@ -10,17 +15,25 @@ import {
   UpdateDeptSort,
 } from './dept.schemas.js';
 
+const DEPT_LIST_PERMISSION = 'system:dept:list';
+const DEPT_QUERY_PERMISSION = 'system:dept:query';
+const DEPT_ADD_PERMISSION = 'system:dept:add';
+const DEPT_EDIT_PERMISSION = 'system:dept:edit';
+const DEPT_REMOVE_PERMISSION = 'system:dept:remove';
+
 @Injectable()
 export class DeptService {
   constructor(private readonly depts: DeptRepository) {}
 
-  async list(query: DeptListQuery): Promise<DeptView[]> {
-    const rows = await this.depts.findList(query);
+  async list(query: DeptListQuery, operator: ScopeActor): Promise<DeptView[]> {
+    const scope = deptDataScope(operator, DEPT_LIST_PERMISSION);
+    const rows = await this.depts.findList(query, scope);
     return rows.map(toDeptView);
   }
 
-  async listExclude(deptId: number): Promise<DeptView[]> {
-    const rows = await this.depts.findList();
+  async listExclude(deptId: number, operator: ScopeActor): Promise<DeptView[]> {
+    const scope = deptDataScope(operator, DEPT_LIST_PERMISSION);
+    const rows = await this.depts.findList({}, scope);
     const excluded = String(deptId);
     return rows
       .filter(
@@ -31,11 +44,15 @@ export class DeptService {
       .map(toDeptView);
   }
 
-  async findOne(deptId: number): Promise<DeptView> {
+  async findOne(deptId: number, operator: ScopeActor): Promise<DeptView> {
+    await this.checkDeptDataScope(deptId, operator, DEPT_QUERY_PERMISSION);
     return toDeptView(await this.require(deptId));
   }
 
-  async create(input: CreateDept, operatorName = ''): Promise<void> {
+  async create(input: CreateDept, operator: ScopeActor): Promise<void> {
+    if (input.parentId > 0) {
+      await this.checkDeptDataScope(input.parentId, operator, DEPT_ADD_PERMISSION);
+    }
     await this.assertUniqueName(input.deptName, input.parentId);
     const ancestors = await this.resolveAncestors(input.parentId, true);
     await this.depts.add({
@@ -47,16 +64,20 @@ export class DeptService {
       phone: input.phone ?? null,
       email: input.email ?? null,
       status: input.status,
-      operatorName,
+      operatorName: operator.userName,
     });
   }
 
-  async update(input: UpdateDept, operatorName = ''): Promise<void> {
+  async update(input: UpdateDept, operator: ScopeActor): Promise<void> {
+    await this.checkDeptDataScope(input.deptId, operator, DEPT_EDIT_PERMISSION);
     const current = await this.require(input.deptId);
     if (input.parentId === input.deptId) {
       throw new BizException(
         `修改部门「${input.deptName}」失败，上级部门不能是自己`,
       );
+    }
+    if (input.parentId > 0) {
+      await this.checkDeptDataScope(input.parentId, operator, DEPT_EDIT_PERMISSION);
     }
     await this.assertNotDescendant(input.deptId, input.parentId);
     await this.assertUniqueName(input.deptName, input.parentId, input.deptId);
@@ -78,7 +99,7 @@ export class DeptService {
       phone: input.phone ?? null,
       email: input.email ?? null,
       status: input.status,
-      operatorName,
+      operatorName: operator.userName,
     });
     await this.depts.updateChildrenAncestors(
       input.deptId,
@@ -94,14 +115,16 @@ export class DeptService {
     }
   }
 
-  async updateSort(pairs: UpdateDeptSort): Promise<void> {
+  async updateSort(pairs: UpdateDeptSort, operator: ScopeActor): Promise<void> {
     for (const pair of pairs) {
+      await this.checkDeptDataScope(pair.deptId, operator, DEPT_EDIT_PERMISSION);
       await this.require(pair.deptId);
     }
     await this.depts.updateOrders(pairs);
   }
 
-  async remove(deptId: number): Promise<void> {
+  async remove(deptId: number, operator: ScopeActor): Promise<void> {
+    await this.checkDeptDataScope(deptId, operator, DEPT_REMOVE_PERMISSION);
     await this.require(deptId);
     if ((await this.depts.countChildren(deptId)) > 0) {
       throw new BizException('存在下级部门,不允许删除', 601);
@@ -110,6 +133,22 @@ export class DeptService {
       throw new BizException('部门存在用户,不允许删除', 601);
     }
     await this.depts.softDelete(deptId);
+  }
+
+  /** 非超管时校验部门是否在操作者数据范围内。 */
+  async checkDeptDataScope(
+    deptId: number | null | undefined,
+    operator: ScopeActor,
+    permission: string,
+  ): Promise<void> {
+    if (deptId == null || isRootActor(operator)) {
+      return;
+    }
+    const scope = deptDataScope(operator, permission);
+    const row = await this.depts.findScoped(deptId, scope);
+    if (!row) {
+      throw new BizException('没有权限访问部门数据！');
+    }
   }
 
   private async require(deptId: number) {

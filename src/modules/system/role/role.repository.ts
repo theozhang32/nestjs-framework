@@ -11,6 +11,7 @@ import { resolveOrder } from '../../../common/orm/order.js';
 import { withRaw } from '../../../common/orm/raw-filter.js';
 import { Dept } from '../dept/dept.entity.js';
 import { Permission } from '../permission/permission.entity.js';
+import { ScopeSql } from '../shared/data-scope.js';
 import { DEL_EXISTS } from '../shared/status.js';
 import { User } from '../user/user.entity.js';
 import { UserRole } from '../user/user-role.entity.js';
@@ -39,24 +40,13 @@ export type RoleWrite = {
 };
 
 export class RoleRepository extends EntityRepository<Role> {
-  findPage(query: RoleListQuery): Promise<[Role[], number]> {
-    let where: FilterQuery<Role> = {
-      delFlag: DEL_EXISTS,
-      ...(query.roleName
-        ? { roleName: { $like: likeContains(query.roleName) } }
-        : {}),
-      ...(query.roleKey
-        ? { roleKey: { $like: likeContains(query.roleKey) } }
-        : {}),
-      ...(query.status ? { status: query.status } : {}),
-    };
-    const createTime = this.createTimeRange(query.beginTime, query.endTime);
-    if (createTime) {
-      where = { $and: [where, { createTime }] };
-    }
-    return this.findAndCount(where, {
-      limit: query.pageSize,
-      offset: (query.pageNum - 1) * query.pageSize,
+  /**
+   * 按列表条件取出全部未删除角色，带上权限和自定义部门。
+   * 分页在服务层按操作者上限过滤之后再切，避免一页里混进看不见的角色。
+   */
+  findMatching(query: RoleListQuery): Promise<Role[]> {
+    return this.find(this.matchingWhere(query), {
+      populate: ['permissions', 'depts'],
       orderBy: resolveOrder(query.orderByColumn, query.isAsc, ROLE_ORDER, {
         roleSort: 'asc',
         roleId: 'asc',
@@ -82,10 +72,13 @@ export class RoleRepository extends EntityRepository<Role> {
     if (roleIds.length === 0) {
       return Promise.resolve([]);
     }
-    return this.find({
-      roleId: { $in: roleIds },
-      delFlag: DEL_EXISTS,
-    });
+    return this.find(
+      {
+        roleId: { $in: roleIds },
+        delFlag: DEL_EXISTS,
+      },
+      { populate: ['permissions', 'depts'] },
+    );
   }
 
   findByName(roleName: string): Promise<Role | null> {
@@ -130,12 +123,18 @@ export class RoleRepository extends EntityRepository<Role> {
       .filter((role) => role.delFlag === DEL_EXISTS);
   }
 
-  findAllocatedUsers(query: AllocatedUserQuery): Promise<[User[], number]> {
-    return this.findUsers(query, true);
+  findAllocatedUsers(
+    query: AllocatedUserQuery,
+    scope: ScopeSql | null,
+  ): Promise<[User[], number]> {
+    return this.findUsers(query, true, scope);
   }
 
-  findUnallocatedUsers(query: AllocatedUserQuery): Promise<[User[], number]> {
-    return this.findUsers(query, false);
+  findUnallocatedUsers(
+    query: AllocatedUserQuery,
+    scope: ScopeSql | null,
+  ): Promise<[User[], number]> {
+    return this.findUsers(query, false, scope);
   }
 
   async add(input: RoleWrite): Promise<Role> {
@@ -307,6 +306,7 @@ export class RoleRepository extends EntityRepository<Role> {
   private findUsers(
     query: AllocatedUserQuery,
     allocated: boolean,
+    scope: ScopeSql | null,
   ): Promise<[User[], number]> {
     let where: FilterQuery<User> = {
       delFlag: DEL_EXISTS,
@@ -325,6 +325,9 @@ export class RoleRepository extends EntityRepository<Role> {
           `${alias}.user_id not in (select user_id from sys_user_role where role_id = ?)`,
         params: [query.roleId],
       });
+    }
+    if (scope) {
+      where = withRaw(where, scope);
     }
     return this.em.findAndCount(User, where, {
       populate: ['dept'],
@@ -347,6 +350,24 @@ export class RoleRepository extends EntityRepository<Role> {
           });
     role.permissions.set(permissions);
     await em.flush();
+  }
+
+  private matchingWhere(query: RoleListQuery): FilterQuery<Role> {
+    let where: FilterQuery<Role> = {
+      delFlag: DEL_EXISTS,
+      ...(query.roleName
+        ? { roleName: { $like: likeContains(query.roleName) } }
+        : {}),
+      ...(query.roleKey
+        ? { roleKey: { $like: likeContains(query.roleKey) } }
+        : {}),
+      ...(query.status ? { status: query.status } : {}),
+    };
+    const createTime = this.createTimeRange(query.beginTime, query.endTime);
+    if (createTime) {
+      where = { $and: [where, { createTime }] };
+    }
+    return where;
   }
 
   private createTimeRange(begin?: string, end?: string) {

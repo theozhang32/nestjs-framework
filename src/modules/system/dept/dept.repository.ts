@@ -3,6 +3,7 @@ import { EntityRepository } from '@mikro-orm/mysql';
 import { likeContains } from '../../../common/orm/like.js';
 import { withRaw } from '../../../common/orm/raw-filter.js';
 import { User } from '../user/user.entity.js';
+import { ScopeSql } from '../shared/data-scope.js';
 import { DEL_DELETED, DEL_EXISTS, STATUS_NORMAL } from '../shared/status.js';
 import { Dept } from './dept.entity.js';
 import { DeptListQuery } from './dept.schemas.js';
@@ -20,13 +21,19 @@ export type DeptWrite = {
 };
 
 export class DeptRepository extends EntityRepository<Dept> {
-  findList(query: Partial<DeptListQuery> = {}): Promise<Dept[]> {
-    const where: FilterQuery<Dept> = { delFlag: DEL_EXISTS };
+  findList(
+    query: Partial<DeptListQuery> = {},
+    scope: ScopeSql | null = null,
+  ): Promise<Dept[]> {
+    let where: FilterQuery<Dept> = { delFlag: DEL_EXISTS };
     if (query.deptName) {
       where.deptName = { $like: likeContains(query.deptName) };
     }
     if (query.status) {
       where.status = query.status;
+    }
+    if (scope) {
+      where = withRaw(where, scope);
     }
     return this.find(where, {
       orderBy: { parentId: 'asc', orderNum: 'asc', deptId: 'asc' },
@@ -35,6 +42,21 @@ export class DeptRepository extends EntityRepository<Dept> {
 
   findById(deptId: number): Promise<Dept | null> {
     return this.findOne({ deptId, delFlag: DEL_EXISTS });
+  }
+
+  /** 在数据范围内按 id 查一条，用于 checkDeptDataScope */
+  findScoped(
+    deptId: number,
+    scope: ScopeSql | null,
+  ): Promise<Dept | null> {
+    if (!scope) {
+      return this.findById(deptId);
+    }
+    const where = withRaw(
+      { deptId, delFlag: DEL_EXISTS } as FilterQuery<Dept>,
+      scope,
+    );
+    return this.findOne(where);
   }
 
   findByIds(deptIds: number[]): Promise<Dept[]> {

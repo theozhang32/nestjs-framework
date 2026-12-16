@@ -88,6 +88,25 @@ export class UserRepository extends EntityRepository<User> {
     });
   }
 
+  /** 在数据范围内还存在的用户 id。scope 为 null 时只排除已删除用户。 */
+  async filterVisibleIds(
+    userIds: number[],
+    scope: ScopeSql | null,
+  ): Promise<number[]> {
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0) {
+      return [];
+    }
+    const base: FilterQuery<User> = {
+      userId: { $in: unique },
+      delFlag: DEL_EXISTS,
+    };
+    const rows = await this.find(scope ? withRaw(base, scope) : base, {
+      fields: ['userId'],
+    });
+    return rows.map((user) => user.userId);
+  }
+
   findById(userId: number): Promise<User | null> {
     return this.findOne(
       { userId, delFlag: DEL_EXISTS },
@@ -230,6 +249,28 @@ export class UserRepository extends EntityRepository<User> {
     const affected = await this.nativeUpdate(
       { userId, delFlag: DEL_EXISTS },
       { avatar, updateTime: new Date() },
+    );
+    return affected > 0;
+  }
+
+  async updateProfile(
+    userId: number,
+    input: {
+      nickName: string;
+      email: string;
+      phonenumber: string;
+      sex: string;
+    },
+  ): Promise<boolean> {
+    const affected = await this.nativeUpdate(
+      { userId, delFlag: DEL_EXISTS },
+      {
+        nickName: input.nickName,
+        email: input.email,
+        phonenumber: input.phonenumber,
+        sex: input.sex,
+        updateTime: new Date(),
+      },
     );
     return affected > 0;
   }

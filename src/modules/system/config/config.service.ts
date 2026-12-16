@@ -1,3 +1,4 @@
+import { MikroORM, RequestContext } from '@mikro-orm/core';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
@@ -13,12 +14,13 @@ import {
 @Injectable()
 export class ConfigService implements OnModuleInit {
   constructor(
+    private readonly orm: MikroORM,
     private readonly configs: ConfigRepository,
     private readonly cache: SystemCache,
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.refreshCache();
+    await RequestContext.create(this.orm.em, () => this.refreshCache());
   }
 
   async list(query: ConfigListQuery) {

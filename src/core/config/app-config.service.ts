@@ -27,6 +27,10 @@ export class AppConfigService {
     return this.config.get('JWT_EXPIRE_MINUTES', { infer: true });
   }
 
+  get loginMaxRetry(): number {
+    return this.config.get('LOGIN_MAX_RETRY', { infer: true });
+  }
+
   get uploadDir(): string {
     return this.config.get('UPLOAD_DIR', { infer: true });
   }
