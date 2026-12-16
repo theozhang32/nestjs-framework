@@ -1,0 +1,299 @@
+import { Injectable } from '@nestjs/common';
+import { AJAX_SUCCESS_CODE } from '../../../common/response/ajax-result.js';
+import { BizException } from '../../../common/errors/biz.exception.js';
+import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
+import { buildTreeSelect, TreeSelect } from '../../../common/tree.js';
+import { DeptRepository } from '../dept/dept.repository.js';
+import { PostRepository } from '../post/post.repository.js';
+import { RoleService } from '../role/role.service.js';
+import { isRootActor, ScopeActor, userDataScope } from '../shared/data-scope.js';
+import { ROOT_USER_ID, STATUS_NORMAL } from '../shared/status.js';
+import { toPostBrief, toUserView } from './user.mapper.js';
+import { UserRepository } from './user.repository.js';
+import {
+  AssignRole,
+  CreateUser,
+  DeptTreeQuery,
+  ResetPassword,
+  UpdateUser,
+  UserListQuery,
+  UserStatus,
+} from './user.schemas.js';
+
+const USER_LIST_PERMISSION = 'system:user:list';
+
+@Injectable()
+export class UserService {
+  constructor(
+    private readonly users: UserRepository,
+    private readonly roles: RoleService,
+    private readonly posts: PostRepository,
+    private readonly depts: DeptRepository,
+  ) {}
+
+  async list(query: UserListQuery, operator?: ScopeActor) {
+    // 认证接入后传入 operator，才会按 data_scope 收窄；is_root 角色不受限。
+    this.assertRange(query.beginTime, query.endTime);
+    const scope = operator
+      ? userDataScope(operator, USER_LIST_PERMISSION)
+      : null;
+    const [rows, total] = await this.users.findPage(query, scope);
+    return { rows: rows.map((user) => toUserView(user)), total };
+  }
+
+  async deptTree(query: DeptTreeQuery): Promise<TreeSelect[]> {
+    const depts = await this.depts.findList(query);
+    return buildTreeSelect(
+      depts.map((dept) => ({
+        id: dept.deptId,
+        parentId: dept.parentId,
+        label: dept.deptName,
+        disabled: dept.status !== STATUS_NORMAL,
+        order: dept.orderNum,
+      })),
+    );
+  }
+
+  /**
+   * 新增表单（无 userId）或用户详情。
+   * 顶层 roles / posts 供下拉；详情另带 data、roleIds、postIds。
+   */
+  async form(userId?: number, operator?: ScopeActor) {
+    if (userId != null) {
+      await this.assertVisible(userId, operator);
+    }
+    const user = userId == null ? null : await this.require(userId);
+    const [roleOptions, postOptions] = await Promise.all([
+      this.roles.options(),
+      this.posts.listAll(),
+    ]);
+    const assigned = new Set(user?.roles.getItems().map((role) => role.roleId) ?? []);
+    const roles = roleOptions.filter(
+      (role) =>
+        role.isRoot !== 1 || userId === ROOT_USER_ID || assigned.has(role.roleId),
+    );
+    const payload: Record<string, unknown> = {
+      code: AJAX_SUCCESS_CODE,
+      msg: '操作成功',
+      roles: roles.map((role) => ({
+        roleId: role.roleId,
+        roleName: role.roleName,
+        roleKey: role.roleKey,
+        isRoot: role.isRoot,
+        status: role.status,
+      })),
+      posts: postOptions.map(toPostBrief),
+    };
+    if (user) {
+      payload.data = toUserView(user, true);
+      payload.roleIds = user.roles.getItems().map((role) => role.roleId);
+      payload.postIds = user.posts.getItems().map((post) => post.postId);
+    }
+    return payload;
+  }
+
+  async authRoleForm(userId: number, operator?: ScopeActor) {
+    await this.assertVisible(userId, operator);
+    const user = await this.require(userId);
+    const roles = await this.roles.grantOptions(userId);
+    return {
+      code: AJAX_SUCCESS_CODE,
+      msg: '操作成功',
+      user: toUserView(user, true),
+      roles,
+    };
+  }
+
+  async findByUserName(userName: string) {
+    const user = await this.users.findByUserName(userName);
+    return user ? toUserView(user, true) : null;
+  }
+
+  /** 登录校验用，只在服务层返回口令，不经过管理端响应。 */
+  async findCredential(userName: string) {
+    const user = await this.users.findByUserName(userName);
+    if (!user) {
+      return null;
+    }
+    const dept = user.dept?.isInitialized() ? user.dept.unwrap() : null;
+    return {
+      userId: user.userId,
+      userName: user.userName,
+      password: user.password,
+      status: user.status,
+      delFlag: user.delFlag,
+      deptId: dept?.deptId ?? null,
+    };
+  }
+
+  async create(input: CreateUser, operator?: ScopeActor): Promise<void> {
+    // 口令按调用方传入的字符串保存。哈希放在认证层，不在这里做。
+    await this.assertUnique(input);
+    await this.assertDept(input.deptId ?? null);
+    await this.assertPosts(input.postIds);
+    await this.roles.assertAssignable(input.roleIds, operator);
+    await this.users.add({
+      ...input,
+      deptId: input.deptId ?? null,
+      remark: input.remark ?? null,
+      password: input.password,
+      operatorName: operator?.userName ?? '',
+    });
+  }
+
+  async update(input: UpdateUser, operator?: ScopeActor): Promise<void> {
+    this.assertOperable(input.userId);
+    await this.assertVisible(input.userId, operator);
+    await this.require(input.userId);
+    await this.assertUnique(input, input.userId);
+    await this.assertDept(input.deptId ?? null);
+    await this.assertPosts(input.postIds);
+    await this.roles.assertAssignable(input.roleIds, operator);
+    await this.users.update(input.userId, {
+      ...input,
+      deptId: input.deptId ?? null,
+      remark: input.remark ?? null,
+      operatorName: operator?.userName ?? '',
+    });
+  }
+
+  async remove(userIds: number[], operator?: ScopeActor): Promise<void> {
+    for (const userId of userIds) {
+      if (operator && operator.userId === userId) {
+        throw new BizException('当前用户不能删除');
+      }
+      this.assertOperable(userId);
+      await this.assertVisible(userId, operator);
+    }
+    await this.users.softDelete(userIds, operator?.userName ?? '');
+  }
+
+  async changeStatus(input: UserStatus, operator?: ScopeActor): Promise<void> {
+    this.assertOperable(input.userId);
+    await this.assertVisible(input.userId, operator);
+    const saved = await this.users.updateStatus(
+      input.userId,
+      input.status,
+      operator?.userName ?? '',
+    );
+    if (!saved) {
+      throw new BizException('用户不存在', 404);
+    }
+  }
+
+  async resetPassword(input: ResetPassword, operator?: ScopeActor): Promise<void> {
+    this.assertOperable(input.userId);
+    await this.assertVisible(input.userId, operator);
+    const saved = await this.users.resetPassword(
+      input.userId,
+      input.password,
+      operator?.userName ?? '',
+    );
+    if (!saved) {
+      throw new BizException('用户不存在', 404);
+    }
+  }
+
+  async assignRoles(input: AssignRole, operator?: ScopeActor): Promise<void> {
+    this.assertOperable(input.userId);
+    await this.assertVisible(input.userId, operator);
+    await this.roles.assertAssignable(input.roleIds, operator);
+    const saved = await this.users.replaceRoles(input.userId, input.roleIds);
+    if (!saved) {
+      throw new BizException('用户不存在', 404);
+    }
+  }
+
+  async updateAvatar(userId: number, avatar: string): Promise<void> {
+    const saved = await this.users.updateAvatar(userId, avatar);
+    if (!saved) {
+      throw new BizException('用户不存在', 404);
+    }
+  }
+
+  async recordLogin(userId: number, loginIp: string, loginDate = new Date()): Promise<void> {
+    await this.users.updateLogin(userId, loginIp, loginDate);
+  }
+
+  private async require(userId: number) {
+    const user = await this.users.findById(userId);
+    if (!user) {
+      throw new BizException('用户不存在', 404);
+    }
+    return user;
+  }
+
+  private assertOperable(userId: number): void {
+    if (userId === ROOT_USER_ID) {
+      throw new BizException('不允许操作超级管理员用户');
+    }
+  }
+
+  private async assertVisible(userId: number, operator?: ScopeActor) {
+    if (!operator || isRootActor(operator)) {
+      return;
+    }
+    const scope = userDataScope(operator, USER_LIST_PERMISSION);
+    const [rows] = await this.users.findPage(
+      { pageNum: 1, pageSize: 1, isAsc: 'asc' },
+      scope,
+      userId,
+    );
+    if (rows.length === 0) {
+      throw new BizException('没有权限访问用户数据！');
+    }
+  }
+
+  private async assertUnique(
+    input: { userName: string; phonenumber: string; email: string },
+    userId?: number,
+  ) {
+    const byName = await this.users.findByUserName(input.userName);
+    if (byName && byName.userId !== userId) {
+      throw new BizException(`登录账号「${input.userName}」已存在`);
+    }
+    if (input.phonenumber) {
+      const byPhone = await this.users.findByPhone(input.phonenumber);
+      if (byPhone && byPhone.userId !== userId) {
+        throw new BizException(`手机号码「${input.phonenumber}」已存在`);
+      }
+    }
+    if (input.email) {
+      const byEmail = await this.users.findByEmail(input.email);
+      if (byEmail && byEmail.userId !== userId) {
+        throw new BizException(`邮箱账号「${input.email}」已存在`);
+      }
+    }
+  }
+
+  private async assertDept(deptId: number | null) {
+    if (deptId == null) {
+      return;
+    }
+    const dept = await this.depts.findById(deptId);
+    if (!dept) {
+      throw new BizException('部门不存在或已删除');
+    }
+  }
+
+  private async assertPosts(postIds: number[]) {
+    const unique = [...new Set(postIds)];
+    const found = await this.posts.findByIds(unique);
+    if (found.length !== unique.length) {
+      throw new BizException('岗位不存在');
+    }
+  }
+
+  private assertRange(begin?: string, end?: string) {
+    try {
+      if (begin) {
+        parseDateTime(begin);
+      }
+      if (end) {
+        parseDateEnd(end);
+      }
+    } catch {
+      throw new BizException('时间格式不正确', 400);
+    }
+  }
+}

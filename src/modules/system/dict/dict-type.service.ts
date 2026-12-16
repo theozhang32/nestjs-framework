@@ -1,0 +1,146 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
+import { BizException } from '../../../common/errors/biz.exception.js';
+import { SystemCache } from '../shared/system-cache.js';
+import { DictDataRepository } from './dict-data.repository.js';
+import {
+  toDictDataView,
+  toDictTypeView,
+  DictDataView,
+  DictTypeView,
+} from './dict.mapper.js';
+import { DictTypeRepository } from './dict-type.repository.js';
+import {
+  CreateDictType,
+  DictTypeListQuery,
+  UpdateDictType,
+} from './dict.schemas.js';
+
+@Injectable()
+export class DictTypeService implements OnModuleInit {
+  constructor(
+    private readonly types: DictTypeRepository,
+    private readonly data: DictDataRepository,
+    private readonly cache: SystemCache,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.refreshCache();
+  }
+
+  async list(query: DictTypeListQuery) {
+    this.assertRange(query.beginTime, query.endTime);
+    const [rows, total] = await this.types.findPage(query);
+    return { rows: rows.map(toDictTypeView), total };
+  }
+
+  async options(): Promise<DictTypeView[]> {
+    const rows = await this.types.listAll();
+    return rows.map(toDictTypeView);
+  }
+
+  async findOne(dictId: number): Promise<DictTypeView> {
+    return toDictTypeView(await this.require(dictId));
+  }
+
+  async dataByType(dictType: string): Promise<DictDataView[]> {
+    const cached = await this.cache.getDict<DictDataView[]>(dictType);
+    if (cached != null) {
+      return cached;
+    }
+    const rows = (await this.data.findByType(dictType)).map(toDictDataView);
+    if (rows.length > 0) {
+      await this.cache.setDict(dictType, rows);
+    }
+    return rows;
+  }
+
+  async create(input: CreateDictType, operatorName = ''): Promise<void> {
+    await this.assertUnique(input.dictType, input.dictName);
+    await this.types.add({
+      dictName: input.dictName,
+      dictType: input.dictType,
+      status: input.status,
+      remark: input.remark ?? null,
+      operatorName,
+    });
+    await this.cache.setDict(input.dictType, []);
+  }
+
+  async update(input: UpdateDictType, operatorName = ''): Promise<void> {
+    const current = await this.require(input.dictId);
+    await this.assertUnique(input.dictType, input.dictName, input.dictId);
+    await this.types.update(input.dictId, {
+      dictName: input.dictName,
+      dictType: input.dictType,
+      status: input.status,
+      remark: input.remark ?? null,
+      operatorName,
+    });
+    if (current.dictType !== input.dictType) {
+      await this.cache.delDict(current.dictType);
+    }
+    const rows = (await this.data.findByType(input.dictType)).map(
+      toDictDataView,
+    );
+    await this.cache.setDict(input.dictType, rows);
+  }
+
+  async remove(dictIds: number[]): Promise<void> {
+    for (const dictId of dictIds) {
+      const row = await this.require(dictId);
+      const used = await this.types.countDataByType(row.dictType);
+      if (used > 0) {
+        throw new BizException(`${row.dictName}已分配,不能删除`);
+      }
+      await this.types.deleteById(dictId);
+      await this.cache.delDict(row.dictType);
+    }
+  }
+
+  async refreshCache(): Promise<void> {
+    const types = await this.types.listAll();
+    const entries: Array<{ type: string; value: DictDataView[] }> = [];
+    for (const type of types) {
+      const rows = (await this.data.findByType(type.dictType)).map(
+        toDictDataView,
+      );
+      entries.push({ type: type.dictType, value: rows });
+    }
+    await this.cache.replaceDicts(entries);
+  }
+
+  private async require(dictId: number) {
+    const row = await this.types.findById(dictId);
+    if (!row) {
+      throw new BizException('字典类型不存在', 404);
+    }
+    return row;
+  }
+
+  private async assertUnique(
+    dictType: string,
+    dictName: string,
+    dictId?: number,
+  ) {
+    const existing = await this.types.findByType(dictType);
+    if (existing && existing.dictId !== dictId) {
+      throw new BizException(
+        `${dictId == null ? '新增' : '修改'}字典「${dictName}」失败，字典类型已存在`,
+      );
+    }
+  }
+
+  private assertRange(begin?: string, end?: string) {
+    try {
+      if (begin) {
+        parseDateTime(begin);
+      }
+      if (end) {
+        parseDateEnd(end);
+      }
+    } catch {
+      throw new BizException('时间格式不正确', 400);
+    }
+  }
+}
