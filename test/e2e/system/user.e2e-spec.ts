@@ -63,6 +63,52 @@ describe('System User (e2e)', () => {
     expect(body.msg).toContain('超级管理员');
   });
 
+  it('停用/启用用户、重置密码、查看授权角色', async () => {
+    const disabled = await ctx.injectAs(seed.admin.userId, {
+      method: 'PUT',
+      url: '/system/user/changeStatus',
+      headers: { 'content-type': 'application/json' },
+      payload: {
+        userId: seed.commonUser.userId,
+        status: '1',
+      },
+    });
+    expect(JSON.parse(disabled.body).code).toBe(0);
+
+    const enabled = await ctx.injectAs(seed.admin.userId, {
+      method: 'PUT',
+      url: '/system/user/changeStatus',
+      headers: { 'content-type': 'application/json' },
+      payload: {
+        userId: seed.commonUser.userId,
+        status: '0',
+      },
+    });
+    expect(JSON.parse(enabled.body).code).toBe(0);
+
+    const reset = await ctx.injectAs(seed.admin.userId, {
+      method: 'PUT',
+      url: '/system/user/resetPwd',
+      headers: { 'content-type': 'application/json' },
+      payload: {
+        userId: seed.commonUser.userId,
+        password: 'ry123',
+      },
+    });
+    expect(JSON.parse(reset.body).code).toBe(0);
+
+    const authRole = await ctx.injectAs(seed.admin.userId, {
+      method: 'GET',
+      url: `/system/user/authRole/${seed.commonUser.userId}`,
+    });
+    const authBody = JSON.parse(authRole.body);
+    expect(authBody.code).toBe(0);
+    expect(authBody.user.userName).toBe('ry');
+    expect(authBody.roles.some((row: { roleKey: string }) => row.roleKey === 'common')).toBe(
+      true,
+    );
+  });
+
   it('新增用户（登录账号唯一）', async () => {
     const duplicate = await ctx.injectAs(seed.admin.userId, {
       method: 'POST',
