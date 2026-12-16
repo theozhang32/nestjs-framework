@@ -11,6 +11,8 @@ export const envSchema = z.object({
   /** 登录密码错误锁定阈值 */
   LOGIN_MAX_RETRY: z.coerce.number().int().positive().default(5),
   UPLOAD_DIR: z.string().min(1).default('./upload'),
+  /** 对外站点根地址，用于拼接上传文件 url（如 http://localhost:3000） */
+  APP_URL: z.string().min(1).default('http://localhost:3000'),
   /** 验证码开关默认值；业务侧后续可读 sys_config，此处作启动默认 */
   CAPTCHA_ENABLED: z.stringbool().default(true),
   LOG_LEVEL: z.string().optional(),

@@ -10,10 +10,14 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-node';
+import { BizException } from '../../../common/errors/biz.exception.js';
 import { idListSchema, idSchema } from '../../../common/schemas/ids.js';
-import { RequirePerm } from '../../auth/require-perm.js';
 import { toScopeActor, type AuthUser } from '../../auth/auth.types.js';
+import { RequirePerm } from '../../auth/require-perm.js';
 import { OperLog } from '../operlog/oper-log.decorator.js';
 import { BusinessType } from '../operlog/oper-log.types.js';
 import { UserService } from './user.service.js';
@@ -21,6 +25,7 @@ import {
   assignRoleSchema,
   createUserSchema,
   deptTreeQuerySchema,
+  importUserBodySchema,
   resetPasswordSchema,
   updateUserSchema,
   userListQuerySchema,
@@ -28,6 +33,7 @@ import {
   type AssignRole,
   type CreateUser,
   type DeptTreeQuery,
+  type ImportUserBody,
   type ResetPassword,
   type UpdateUser,
   type UserListQuery,
@@ -45,6 +51,45 @@ export class UserController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.users.list(query, toScopeActor(user));
+  }
+
+  @OperLog({ title: '用户管理', businessType: BusinessType.EXPORT })
+  @RequirePerm('system:user:export')
+  @Post('export')
+  @HttpCode(HttpStatus.OK)
+  export(
+    @Query({ schema: userListQuerySchema }) query: UserListQuery,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.users.export(query, toScopeActor(user));
+  }
+
+  @OperLog({ title: '用户管理', businessType: BusinessType.IMPORT })
+  @RequirePerm('system:user:import')
+  @Post('importData')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file'))
+  async importData(
+    @UploadedFile()
+    file: { buffer?: Buffer; originalname?: string } | undefined,
+    @Body({ schema: importUserBodySchema }) body: ImportUserBody,
+    @CurrentUser() user: AuthUser,
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BizException('导入用户数据不能为空！');
+    }
+    const message = await this.users.importUsers(
+      { buffer: file.buffer },
+      body.updateSupport ?? false,
+      toScopeActor(user),
+    );
+    return { code: 0, msg: message };
+  }
+
+  @Post('importTemplate')
+  @HttpCode(HttpStatus.OK)
+  importTemplate() {
+    return this.users.importTemplate();
   }
 
   @RequirePerm('system:user:list')

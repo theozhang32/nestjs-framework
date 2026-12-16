@@ -1,4 +1,4 @@
-import { TokenService } from '@nestjs/authentication';
+import { JwtVerifier, TokenService } from '@nestjs/authentication';
 import { Injectable } from '@nestjs/common';
 import { AppConfigService } from '../../core/config/app-config.service.js';
 import { BizException } from '../../common/errors/biz.exception.js';
@@ -9,12 +9,13 @@ import { PermissionService } from '../system/permission/permission.service.js';
 import { RoleService } from '../system/role/role.service.js';
 import { RouteService } from '../system/route/route.service.js';
 import { SystemCache } from '../system/shared/system-cache.js';
-import { toUserView } from '../system/user/user.mapper.js';
 import { UserService } from '../system/user/user.service.js';
 import type { AuthUser } from './auth.types.js';
 import { isRootUser } from './auth.types.js';
 import { CaptchaService } from './captcha.service.js';
 import { CredentialsService } from './credentials.service.js';
+import { LOGIN_USER_KEY_CLAIM } from './login-session.js';
+import { LoginSessionService } from './login-session.service.js';
 import { toRouterVos } from './routers.mapper.js';
 import type { LoginBody, RegisterBody, UnlockScreenBody } from './auth.schemas.js';
 
@@ -23,9 +24,12 @@ const LOGIN_SUCCESS = '0';
 
 @Injectable()
 export class AuthService {
+  private readonly jwtVerifier: JwtVerifier;
+
   constructor(
     private readonly credentials: CredentialsService,
     private readonly tokens: TokenService,
+    private readonly sessions: LoginSessionService,
     private readonly captcha: CaptchaService,
     private readonly cache: SystemCache,
     private readonly appConfig: AppConfigService,
@@ -35,7 +39,9 @@ export class AuthService {
     private readonly permissions: PermissionService,
     private readonly routes: RouteService,
     private readonly loginLogs: LogininforService,
-  ) {}
+  ) {
+    this.jwtVerifier = new JwtVerifier({ key: this.appConfig.jwtSecret });
+  }
 
   async captchaImage() {
     const image = await this.captcha.create();
@@ -82,9 +88,19 @@ export class AuthService {
       throw new BizException('用户不存在/密码错误', 500);
     }
 
+    const session = await this.sessions.create({
+      userId: verified.user.userId,
+      userName: verified.user.userName,
+      deptName: verified.user.deptName,
+      ipaddr: client.ip,
+      userAgent: client.userAgent,
+    });
     const { accessToken } = await this.tokens.issue(
       String(verified.user.userId),
-      { method: 'password' },
+      {
+        method: 'password',
+        claims: { [LOGIN_USER_KEY_CLAIM]: session.tokenId },
+      },
     );
     await this.cache.clearPwdErrCnt(body.username);
     await this.users.recordLogin(verified.user.userId, client.ip);
@@ -97,8 +113,36 @@ export class AuthService {
     };
   }
 
-  async logout(): Promise<void> {
-    // refreshToken: false，access token 自然过期；契约要求无 token 也成功
+  /**
+   * 登出：有合法 Bearer 则清会话；无 token / 坏 token 也成功。
+   */
+  async logout(authorization?: string): Promise<void> {
+    const tokenId = await this.resolveTokenId(authorization);
+    if (tokenId) {
+      await this.sessions.remove(tokenId);
+    }
+  }
+
+  private async resolveTokenId(
+    authorization?: string,
+  ): Promise<string | undefined> {
+    if (!authorization) {
+      return undefined;
+    }
+    const match = /^Bearer\s+(.+)$/i.exec(authorization.trim());
+    const jwt = match?.[1]?.trim();
+    if (!jwt) {
+      return undefined;
+    }
+    try {
+      const claims = await this.jwtVerifier.verify(jwt);
+      const tokenId = claims[LOGIN_USER_KEY_CLAIM];
+      return typeof tokenId === 'string' && tokenId.length > 0
+        ? tokenId
+        : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async register(body: RegisterBody): Promise<void> {

@@ -1,9 +1,11 @@
 import { MikroORM, RequestContext } from '@mikro-orm/core';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
+import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
 import { SystemCache } from '../shared/system-cache.js';
 import { DictDataRepository } from './dict-data.repository.js';
+import { dictTypeExportColumns } from './dict.excel.js';
 import {
   toDictDataView,
   toDictTypeView,
@@ -16,6 +18,8 @@ import {
   DictTypeListQuery,
   UpdateDictType,
 } from './dict.schemas.js';
+
+const EXPORT_PAGE_SIZE = 10_000;
 
 @Injectable()
 export class DictTypeService implements OnModuleInit {
@@ -34,6 +38,21 @@ export class DictTypeService implements OnModuleInit {
     this.assertRange(query.beginTime, query.endTime);
     const [rows, total] = await this.types.findPage(query);
     return { rows: rows.map(toDictTypeView), total };
+  }
+
+  async export(query: DictTypeListQuery): Promise<StreamableFile> {
+    this.assertRange(query.beginTime, query.endTime);
+    const [rows] = await this.types.findPage({
+      ...query,
+      pageNum: 1,
+      pageSize: EXPORT_PAGE_SIZE,
+    });
+    const buffer = await writeExcel(
+      '字典类型',
+      dictTypeExportColumns,
+      rows.map(toDictTypeView),
+    );
+    return excelFile(buffer, '字典类型.xlsx');
   }
 
   async options(): Promise<DictTypeView[]> {

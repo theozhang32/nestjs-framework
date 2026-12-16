@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { AJAX_SUCCESS_CODE } from '../../../common/response/ajax-result.js';
+import { Injectable, StreamableFile } from '@nestjs/common';
 import { formatDateTime, parseDateEnd, parseDateTime } from '../../../common/datetime.js';
+import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { AJAX_SUCCESS_CODE } from '../../../common/response/ajax-result.js';
 import {
   buildTreeSelect,
   strictCheckedIds,
@@ -21,6 +22,7 @@ import { DATA_SCOPE_CUSTOM, STATUS_NORMAL } from '../shared/status.js';
 import { User } from '../user/user.entity.js';
 import { UserRepository } from '../user/user.repository.js';
 import type { Role } from './role.entity.js';
+import { roleExportColumns } from './role.excel.js';
 import { toRoleView, RoleView } from './role.mapper.js';
 import { RoleRepository } from './role.repository.js';
 import {
@@ -41,6 +43,7 @@ const ROLE_QUERY_PERMISSION = 'system:role:query';
 const ROLE_ADD_PERMISSION = 'system:role:add';
 const ROLE_EDIT_PERMISSION = 'system:role:edit';
 const ROLE_REMOVE_PERMISSION = 'system:role:remove';
+const ROLE_EXPORT_PERMISSION = 'system:role:export';
 
 @Injectable()
 export class RoleService {
@@ -60,6 +63,23 @@ export class RoleService {
     const start = (query.pageNum - 1) * query.pageSize;
     const page = visible.slice(start, start + query.pageSize);
     return { rows: page.map((role) => toRoleView(role)), total: visible.length };
+  }
+
+  async export(
+    query: RoleListQuery,
+    operator: ScopeActor,
+  ): Promise<StreamableFile> {
+    this.assertRange(query.beginTime, query.endTime);
+    const matched = await this.roles.findMatching(query);
+    const visible = isRootActor(operator)
+      ? matched
+      : await this.keepWithin(matched, operator, ROLE_EXPORT_PERMISSION);
+    const buffer = await writeExcel(
+      '角色数据',
+      roleExportColumns,
+      visible.map((role) => toRoleView(role)),
+    );
+    return excelFile(buffer, '角色数据.xlsx');
   }
 
   async options(): Promise<RoleView[]> {

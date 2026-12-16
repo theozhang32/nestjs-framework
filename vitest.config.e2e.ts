@@ -23,6 +23,7 @@ export default defineConfig({
         process.env.JWT_SECRET ?? 'test-jwt-secret-at-least-32-chars!!',
       JWT_EXPIRE_MINUTES: process.env.JWT_EXPIRE_MINUTES ?? '30',
       UPLOAD_DIR: process.env.UPLOAD_DIR ?? './upload',
+      APP_URL: process.env.APP_URL ?? 'http://localhost:3000',
       CAPTCHA_ENABLED: process.env.CAPTCHA_ENABLED ?? 'true',
       LOG_LEVEL: process.env.LOG_LEVEL ?? 'error',
     },

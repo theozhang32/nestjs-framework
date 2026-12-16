@@ -35,6 +35,14 @@ export class PostController {
     return this.posts.list(query);
   }
 
+  @OperLog({ title: '岗位管理', businessType: BusinessType.EXPORT })
+  @RequirePerm('system:post:export')
+  @Post('export')
+  @HttpCode(HttpStatus.OK)
+  export(@Query({ schema: postListQuerySchema }) query: PostListQuery) {
+    return this.posts.export(query);
+  }
+
   @Can.Anyone()
   @Get('optionselect')
   options() {

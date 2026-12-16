@@ -35,6 +35,14 @@ export class DictTypeController {
     return this.types.list(query);
   }
 
+  @OperLog({ title: '字典类型', businessType: BusinessType.EXPORT })
+  @RequirePerm('system:dict:export')
+  @Post('export')
+  @HttpCode(HttpStatus.OK)
+  export(@Query({ schema: dictTypeListQuerySchema }) query: DictTypeListQuery) {
+    return this.types.export(query);
+  }
+
   @Can.Anyone()
   @Get('optionselect')
   options() {

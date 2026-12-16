@@ -35,6 +35,10 @@ export class AppConfigService {
     return this.config.get('UPLOAD_DIR', { infer: true });
   }
 
+  get appUrl(): string {
+    return this.config.get('APP_URL', { infer: true });
+  }
+
   get captchaEnabled(): boolean {
     return this.config.get('CAPTCHA_ENABLED', { infer: true });
   }

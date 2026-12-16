@@ -14,6 +14,8 @@ export type AuthUser = {
   status: string;
   pwdUpdateDate: Date | null;
   roles: ScopeRole[];
+  /** 当前登录会话 uuid；有 Bearer 且会话仍在时由 JwtAuthProvider 填入 */
+  tokenId?: string;
 };
 
 declare module '@nestjs/authentication' {

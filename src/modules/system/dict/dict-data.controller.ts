@@ -42,6 +42,14 @@ export class DictDataController {
     return this.data.list(query);
   }
 
+  @OperLog({ title: '字典数据', businessType: BusinessType.EXPORT })
+  @RequirePerm('system:dict:export')
+  @Post('export')
+  @HttpCode(HttpStatus.OK)
+  export(@Query({ schema: dictDataListQuerySchema }) query: DictDataListQuery) {
+    return this.data.export(query);
+  }
+
   @Can.Anyone()
   @Get('type/:dictType')
   byType(

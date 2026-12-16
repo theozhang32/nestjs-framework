@@ -49,6 +49,9 @@ lerna-debug.log*
 .temp
 .tmp
 
+# local uploads (LocalDisk root)
+/upload
+
 # Runtime data
 pids
 *.pid

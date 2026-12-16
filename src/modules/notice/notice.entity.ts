@@ -1,10 +1,12 @@
 import { defineEntity, p } from '@mikro-orm/core';
 import { auditedProperties } from '../../common/entities/audited.properties.js';
+import { NoticeRepository } from './notice.repository.js';
 
 /** 通知公告 — sys_notice */
 export const NoticeSchema = defineEntity({
   name: 'Notice',
   tableName: 'sys_notice',
+  repository: () => NoticeRepository,
   properties: {
     noticeId: p.integer().primary().autoincrement(),
     noticeTitle: p.string().length(50),

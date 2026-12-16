@@ -1,9 +1,11 @@
 import { defineEntity, p } from '@mikro-orm/core';
+import { JobLogRepository } from './job-log.repository.js';
 
 /** 定时任务调度日志 — sys_job_log */
 export const JobLogSchema = defineEntity({
   name: 'JobLog',
   tableName: 'sys_job_log',
+  repository: () => JobLogRepository,
   properties: {
     jobLogId: p.bigint('number').primary().autoincrement(),
     jobName: p.string().length(64),

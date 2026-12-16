@@ -2,7 +2,10 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
+  Post,
   Query,
 } from '@nestjs/common';
 import { idListSchema } from '../../../common/schemas/ids.js';
@@ -23,6 +26,14 @@ export class OperLogController {
   @Get('list')
   list(@Query({ schema: operLogListQuerySchema }) query: OperLogListQuery) {
     return this.logs.list(query);
+  }
+
+  @OperLog({ title: '操作日志', businessType: BusinessType.EXPORT })
+  @RequirePerm('monitor:operlog:export')
+  @Post('export')
+  @HttpCode(HttpStatus.OK)
+  export(@Query({ schema: operLogListQuerySchema }) query: OperLogListQuery) {
+    return this.logs.export(query);
   }
 
   @OperLog({ title: '操作日志', businessType: BusinessType.CLEAN })

@@ -120,10 +120,10 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/common/download` | 登录 | 查询：`fileName`、`delete`；文件流 |
-| `POST` | `/common/upload` | 登录 | `multipart` 字段 `file`；响应 `url`、`fileName`、`newFileName`、`originalFilename` |
-| `POST` | `/common/uploads` | 登录 | 多文件；响应 `urls`、`fileNames`、`newFileNames`、`originalFilenames`（逗号拼接） |
-| `GET` | `/common/download/resource` | 登录 | 查询：`resource`；文件流 |
+| `GET` | `/file/download` | 登录 | 查询：`fileName`、`delete`；文件流 |
+| `POST` | `/file/upload` | 登录 | `multipart` 字段 `file`；响应 `url`、`fileName`、`newFileName`、`originalFilename` |
+| `POST` | `/file/uploads` | 登录 | 多文件；响应 `urls`、`fileNames`、`newFileNames`、`originalFilenames`（逗号拼接） |
+| `GET` | `/file/download/resource` | 登录 | 查询：`resource`；文件流 |
 
 ---
 

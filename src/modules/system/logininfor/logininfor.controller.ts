@@ -2,7 +2,10 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
+  Post,
   Query,
 } from '@nestjs/common';
 import { idListSchema } from '../../../common/schemas/ids.js';
@@ -28,6 +31,16 @@ export class LogininforController {
     @Query({ schema: logininforListQuerySchema }) query: LogininforListQuery,
   ) {
     return this.logs.list(query);
+  }
+
+  @OperLog({ title: '登录日志', businessType: BusinessType.EXPORT })
+  @RequirePerm('monitor:logininfor:export')
+  @Post('export')
+  @HttpCode(HttpStatus.OK)
+  export(
+    @Query({ schema: logininforListQuerySchema }) query: LogininforListQuery,
+  ) {
+    return this.logs.export(query);
   }
 
   @OperLog({ title: '账户解锁', businessType: BusinessType.OTHER })

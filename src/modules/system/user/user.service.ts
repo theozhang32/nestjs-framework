@@ -1,9 +1,16 @@
 import { PasswordHasher } from '@nestjs/authentication';
-import { Injectable } from '@nestjs/common';
-import { AJAX_SUCCESS_CODE } from '../../../common/response/ajax-result.js';
-import { BizException } from '../../../common/errors/biz.exception.js';
+import { Injectable, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
+import {
+  excelFile,
+  readExcel,
+  writeExcel,
+  writeExcelTemplate,
+} from '../../../common/excel/excel.js';
+import { BizException } from '../../../common/errors/biz.exception.js';
+import { AJAX_SUCCESS_CODE } from '../../../common/response/ajax-result.js';
 import { buildTreeSelect, TreeSelect } from '../../../common/tree.js';
+import { ConfigService } from '../config/config.service.js';
 import { DeptRepository } from '../dept/dept.repository.js';
 import { DeptService } from '../dept/dept.service.js';
 import { PostRepository } from '../post/post.repository.js';
@@ -15,6 +22,11 @@ import {
   userDataScope,
 } from '../shared/data-scope.js';
 import { ROOT_USER_ID, STATUS_NORMAL } from '../shared/status.js';
+import {
+  toUserExcelRow,
+  userExportColumns,
+  userImportColumns,
+} from './user.excel.js';
 import { toPostBrief, toUserView } from './user.mapper.js';
 import { UserRepository } from './user.repository.js';
 import {
@@ -35,6 +47,9 @@ const USER_ADD_PERMISSION = 'system:user:add';
 const USER_EDIT_PERMISSION = 'system:user:edit';
 const USER_REMOVE_PERMISSION = 'system:user:remove';
 const USER_RESET_PERMISSION = 'system:user:resetPwd';
+const USER_EXPORT_PERMISSION = 'system:user:export';
+const USER_IMPORT_PERMISSION = 'system:user:import';
+const EXPORT_PAGE_SIZE = 10_000;
 
 @Injectable()
 export class UserService {
@@ -44,6 +59,7 @@ export class UserService {
     private readonly posts: PostRepository,
     private readonly depts: DeptRepository,
     private readonly deptService: DeptService,
+    private readonly configs: ConfigService,
     private readonly hasher: PasswordHasher,
   ) {}
 
@@ -52,6 +68,136 @@ export class UserService {
     const scope = userDataScope(operator, USER_LIST_PERMISSION);
     const [rows, total] = await this.users.findPage(query, scope);
     return { rows: rows.map((user) => toUserView(user)), total };
+  }
+
+  async export(
+    query: UserListQuery,
+    operator: ScopeActor,
+  ): Promise<StreamableFile> {
+    this.assertRange(query.beginTime, query.endTime);
+    const scope = userDataScope(operator, USER_EXPORT_PERMISSION);
+    const [rows] = await this.users.findPage(
+      { ...query, pageNum: 1, pageSize: EXPORT_PAGE_SIZE },
+      scope,
+    );
+    const buffer = await writeExcel(
+      '用户数据',
+      userExportColumns,
+      rows.map((user) => toUserExcelRow(toUserView(user))),
+    );
+    return excelFile(buffer, '用户数据.xlsx');
+  }
+
+  async importTemplate(): Promise<StreamableFile> {
+    const buffer = await writeExcelTemplate('用户数据', userImportColumns);
+    return excelFile(buffer, '用户导入模板.xlsx');
+  }
+
+  async importUsers(
+    file: { buffer: Buffer },
+    updateSupport: boolean,
+    operator: ScopeActor,
+  ): Promise<string> {
+    const rows = await readExcel(file.buffer, userImportColumns);
+    if (rows.length === 0) {
+      throw new BizException('导入用户数据不能为空！');
+    }
+
+    let successNum = 0;
+    let failureNum = 0;
+    const successMsg: string[] = [];
+    const failureMsg: string[] = [];
+    const initPassword =
+      (await this.configs.valueByKey('sys.user.initPassword')) || '123456';
+
+    for (const row of rows) {
+      const userName = row.userName?.trim() ?? '';
+      try {
+        if (!userName) {
+          throw new Error('登录名称不能为空');
+        }
+        const nickName = row.nickName?.trim() || userName;
+        const email = row.email?.trim() ?? '';
+        const phonenumber = row.phonenumber?.trim() ?? '';
+        const sex = (row.sex?.trim() || '0') as '0' | '1' | '2';
+        const status = (row.status?.trim() || '0') as '0' | '1';
+        const deptIdRaw = row.deptId?.trim();
+        const deptId =
+          deptIdRaw && Number.isInteger(Number(deptIdRaw))
+            ? Number(deptIdRaw)
+            : null;
+
+        const existing = await this.users.findByUserName(userName);
+        if (!existing) {
+          await this.assertUnique({ userName, phonenumber, email });
+          await this.assertDept(deptId, operator, USER_IMPORT_PERMISSION);
+          await this.users.add({
+            userName,
+            nickName,
+            email,
+            phonenumber,
+            sex,
+            status,
+            deptId,
+            remark: null,
+            roleIds: [],
+            postIds: [],
+            password: await this.hasher.hash(initPassword),
+            operatorName: operator.userName,
+          });
+          successNum += 1;
+          successMsg.push(`<br/>${successNum}、账号 ${userName} 导入成功`);
+        } else if (updateSupport) {
+          this.assertOperable(existing.userId);
+          await this.assertVisible(
+            existing.userId,
+            operator,
+            USER_IMPORT_PERMISSION,
+          );
+          await this.assertUnique(
+            { userName, phonenumber, email },
+            existing.userId,
+          );
+          await this.assertDept(deptId, operator, USER_IMPORT_PERMISSION);
+          const keepDeptId =
+            existing.dept?.isInitialized()
+              ? existing.dept.unwrap().deptId
+              : null;
+          await this.users.update(existing.userId, {
+            userName,
+            nickName,
+            email,
+            phonenumber,
+            sex,
+            status,
+            deptId: keepDeptId,
+            remark: existing.remark ?? null,
+            roleIds: existing.roles.getItems().map((role) => role.roleId),
+            postIds: existing.posts.getItems().map((post) => post.postId),
+            operatorName: operator.userName,
+          });
+          successNum += 1;
+          successMsg.push(`<br/>${successNum}、账号 ${userName} 更新成功`);
+        } else {
+          failureNum += 1;
+          failureMsg.push(`<br/>${failureNum}、账号 ${userName} 已存在`);
+        }
+      } catch (error) {
+        failureNum += 1;
+        const reason =
+          error instanceof Error ? error.message : '导入失败';
+        failureMsg.push(
+          `<br/>${failureNum}、账号 ${userName || '(空)'} 导入失败：${reason}`,
+        );
+      }
+    }
+
+    if (failureNum > 0) {
+      throw new BizException(
+        `很抱歉，导入失败！共 ${failureNum} 条数据格式不正确，错误如下：${failureMsg.join('')}`,
+      );
+    }
+    return `恭喜您，数据已全部导入成功！共 ${successNum} 条，数据如下：${successMsg.join('')}`;
   }
 
   async deptTree(query: DeptTreeQuery, operator: ScopeActor): Promise<TreeSelect[]> {

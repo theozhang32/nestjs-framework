@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { AuthService } from '../../../src/modules/auth/auth.service.js';
 import { CaptchaService } from '../../../src/modules/auth/captcha.service.js';
 import { CredentialsService } from '../../../src/modules/auth/credentials.service.js';
+import { LoginSessionService } from '../../../src/modules/auth/login-session.service.js';
 import { AppConfigService } from '../../../src/core/config/app-config.service.js';
 import { BizException } from '../../../src/common/errors/biz.exception.js';
 import { ConfigService } from '../../../src/modules/system/config/config.service.js';
@@ -16,13 +17,17 @@ import { UserService } from '../../../src/modules/system/user/user.service.js';
 describe('AuthService.register / unlockScreen', () => {
   const credentials = { verify: vi.fn(), matches: vi.fn() };
   const tokens = { issue: vi.fn() };
+  const sessions = { create: vi.fn(), remove: vi.fn() };
   const captcha = { verify: vi.fn() };
   const cache = {
     getPwdErrCnt: vi.fn(),
     setPwdErrCnt: vi.fn(),
     clearPwdErrCnt: vi.fn(),
   };
-  const appConfig = { loginMaxRetry: 5 };
+  const appConfig = {
+    loginMaxRetry: 5,
+    jwtSecret: 'test-jwt-secret-at-least-32-bytes!!',
+  };
   const configs = { valueByKey: vi.fn() };
   const users = {
     recordLogin: vi.fn(),
@@ -45,6 +50,7 @@ describe('AuthService.register / unlockScreen', () => {
         AuthService,
         { provide: CredentialsService, useValue: credentials },
         { provide: TokenService, useValue: tokens },
+        { provide: LoginSessionService, useValue: sessions },
         { provide: CaptchaService, useValue: captcha },
         { provide: SystemCache, useValue: cache },
         { provide: AppConfigService, useValue: appConfig },

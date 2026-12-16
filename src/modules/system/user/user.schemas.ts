@@ -80,3 +80,23 @@ export const updatePwdSchema = z.object({
   newPassword: z.string().min(5).max(100),
 });
 export type UpdatePwd = z.infer<typeof updatePwdSchema>;
+
+/** 用户导入：multipart 字段 updateSupport */
+export const importUserBodySchema = z.object({
+  updateSupport: z
+    .preprocess(
+      (value) => {
+        if (value === true || value === 'true' || value === '1') {
+          return true;
+        }
+        if (value === false || value === 'false' || value === '0' || value == null || value === '') {
+          return false;
+        }
+        return value;
+      },
+      z.boolean(),
+    )
+    .optional()
+    .default(false),
+});
+export type ImportUserBody = z.infer<typeof importUserBodySchema>;

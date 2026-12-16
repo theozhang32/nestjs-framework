@@ -13,6 +13,7 @@ import { AuthUserLoader } from './auth-user.loader.js';
 import { CaptchaService } from './captcha.service.js';
 import { CredentialsService } from './credentials.service.js';
 import { JwtAuthProvider } from './jwt-auth.provider.js';
+import { LoginSessionService } from './login-session.service.js';
 import { PermissionPolicy } from './permission.policy.js';
 
 @Module({
@@ -28,6 +29,7 @@ import { PermissionPolicy } from './permission.policy.js';
   ],
   controllers: [AuthController],
   providers: [
+    LoginSessionService,
     JwtAuthProvider,
     AuthUserLoader,
     CredentialsService,
@@ -35,6 +37,11 @@ import { PermissionPolicy } from './permission.policy.js';
     AuthService,
     PermissionPolicy,
   ],
-  exports: [CredentialsService, AuthUserLoader, PermissionPolicy],
+  exports: [
+    CredentialsService,
+    AuthUserLoader,
+    PermissionPolicy,
+    LoginSessionService,
+  ],
 })
 export class AuthModule {}

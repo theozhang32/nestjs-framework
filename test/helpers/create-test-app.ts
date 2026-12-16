@@ -10,6 +10,8 @@ import {
 } from '@nestjs/platform-node';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from '../../src/app.module.js';
+import { LOGIN_USER_KEY_CLAIM } from '../../src/modules/auth/login-session.js';
+import { LoginSessionService } from '../../src/modules/auth/login-session.service.js';
 import { setupApp } from '../../src/setup-app.js';
 
 export type InjectOptions = Parameters<NestNodeApplication['inject']>[0];
@@ -18,9 +20,12 @@ export type TestApp = {
   app: NestNodeApplication;
   module: TestingModule;
   orm: MikroORM;
-  /** 签发 Bearer，供 inject 使用 */
-  authHeader: (userId: number) => Promise<Record<string, string>>;
-  /** 以指定用户身份发请求 */
+  /** 签发带会话的 Bearer，供 inject 使用 */
+  authHeader: (
+    userId: number,
+    opts?: { userName?: string; deptName?: string },
+  ) => Promise<Record<string, string>>;
+  /** 以指定用户身份发请求（自动建登录会话） */
   injectAs: (
     userId: number,
     options: InjectOptions,
@@ -52,17 +57,35 @@ export async function createTestApp(options?: {
     await orm.schema.refresh();
   }
 
-  const authHeader = async (userId: number) => {
-    const { accessToken } = await app.get(TokenService).issue(String(userId));
+  const authHeader = async (
+    userId: number,
+    opts?: { userName?: string; deptName?: string },
+  ) => {
+    const sessions = app.get(LoginSessionService);
+    const session = await sessions.create({
+      userId,
+      userName: opts?.userName ?? `user${userId}`,
+      deptName: opts?.deptName ?? null,
+      ipaddr: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+    const { accessToken } = await app.get(TokenService).issue(String(userId), {
+      method: 'password',
+      claims: { [LOGIN_USER_KEY_CLAIM]: session.tokenId },
+    });
     return { authorization: `Bearer ${accessToken}` };
   };
 
   const injectAs = async (userId: number, injectOptions: InjectOptions) => {
     const authorization = await authHeader(userId);
+    const base =
+      typeof injectOptions === 'string'
+        ? { url: injectOptions }
+        : injectOptions;
     return app.inject({
-      ...injectOptions,
+      ...base,
       headers: {
-        ...injectOptions.headers,
+        ...(base.headers ?? {}),
         ...authorization,
       },
     });

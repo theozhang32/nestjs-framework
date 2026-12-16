@@ -1,8 +1,10 @@
 import { MikroORM, RequestContext } from '@mikro-orm/core';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
+import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
 import { SystemCache } from '../shared/system-cache.js';
+import { configExportColumns } from './config.excel.js';
 import { toConfigView, ConfigView } from './config.mapper.js';
 import { ConfigRepository } from './config.repository.js';
 import {
@@ -10,6 +12,8 @@ import {
   ConfigListQuery,
   UpdateConfig,
 } from './config.schemas.js';
+
+const EXPORT_PAGE_SIZE = 10_000;
 
 @Injectable()
 export class ConfigService implements OnModuleInit {
@@ -27,6 +31,21 @@ export class ConfigService implements OnModuleInit {
     this.assertRange(query.beginTime, query.endTime);
     const [rows, total] = await this.configs.findPage(query);
     return { rows: rows.map(toConfigView), total };
+  }
+
+  async export(query: ConfigListQuery): Promise<StreamableFile> {
+    this.assertRange(query.beginTime, query.endTime);
+    const [rows] = await this.configs.findPage({
+      ...query,
+      pageNum: 1,
+      pageSize: EXPORT_PAGE_SIZE,
+    });
+    const buffer = await writeExcel(
+      '参数数据',
+      configExportColumns,
+      rows.map(toConfigView),
+    );
+    return excelFile(buffer, '参数数据.xlsx');
   }
 
   async findOne(configId: number): Promise<ConfigView> {

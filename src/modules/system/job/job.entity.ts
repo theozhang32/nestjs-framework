@@ -3,6 +3,7 @@ import {
   auditedProperties,
   remarkProperties,
 } from '../../../common/entities/audited.properties.js';
+import { JobRepository } from './job.repository.js';
 
 /**
  * 定时任务 — sys_job
@@ -11,6 +12,7 @@ import {
 export const JobSchema = defineEntity({
   name: 'Job',
   tableName: 'sys_job',
+  repository: () => JobRepository,
   properties: {
     jobId: p.bigint('number').primary().autoincrement(),
     jobName: p.string().length(64).primary().default(''),

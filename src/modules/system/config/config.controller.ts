@@ -38,6 +38,14 @@ export class ConfigController {
     return this.configs.list(query);
   }
 
+  @OperLog({ title: '参数管理', businessType: BusinessType.EXPORT })
+  @RequirePerm('system:config:export')
+  @Post('export')
+  @HttpCode(HttpStatus.OK)
+  export(@Query({ schema: configListQuerySchema }) query: ConfigListQuery) {
+    return this.configs.export(query);
+  }
+
   @Can.Anyone()
   @Get('configKey/:configKey')
   valueByKey(

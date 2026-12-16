@@ -1,10 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
+import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
 import { SystemCache } from '../shared/system-cache.js';
+import { logininforExportColumns } from './logininfor.excel.js';
 import { toLogininforView } from './logininfor.mapper.js';
 import { LogininforRepository } from './logininfor.repository.js';
 import { LogininforListQuery } from './logininfor.schemas.js';
+
+const EXPORT_PAGE_SIZE = 10_000;
 
 @Injectable()
 export class LogininforService {
@@ -17,6 +21,21 @@ export class LogininforService {
     this.assertRange(query.beginTime, query.endTime);
     const [rows, total] = await this.logs.findPage(query);
     return { rows: rows.map(toLogininforView), total };
+  }
+
+  async export(query: LogininforListQuery): Promise<StreamableFile> {
+    this.assertRange(query.beginTime, query.endTime);
+    const [rows] = await this.logs.findPage({
+      ...query,
+      pageNum: 1,
+      pageSize: EXPORT_PAGE_SIZE,
+    });
+    const buffer = await writeExcel(
+      '登录日志',
+      logininforExportColumns,
+      rows.map(toLogininforView),
+    );
+    return excelFile(buffer, '登录日志.xlsx');
   }
 
   async remove(infoIds: number[]): Promise<void> {

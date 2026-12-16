@@ -50,6 +50,17 @@ export class RoleController {
     return this.roles.list(query, toScopeActor(user));
   }
 
+  @OperLog({ title: '角色管理', businessType: BusinessType.EXPORT })
+  @RequirePerm('system:role:export')
+  @Post('export')
+  @HttpCode(HttpStatus.OK)
+  export(
+    @Query({ schema: roleListQuerySchema }) query: RoleListQuery,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.roles.export(query, toScopeActor(user));
+  }
+
   @RequirePerm('system:role:query')
   @Get('optionselect')
   options() {

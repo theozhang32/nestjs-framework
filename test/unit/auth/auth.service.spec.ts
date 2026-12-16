@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { AuthService } from '../../../src/modules/auth/auth.service.js';
 import { CaptchaService } from '../../../src/modules/auth/captcha.service.js';
 import { CredentialsService } from '../../../src/modules/auth/credentials.service.js';
+import { LoginSessionService } from '../../../src/modules/auth/login-session.service.js';
 import { AppConfigService } from '../../../src/core/config/app-config.service.js';
 import { BizException } from '../../../src/common/errors/biz.exception.js';
 import { ConfigService } from '../../../src/modules/system/config/config.service.js';
@@ -16,13 +17,17 @@ import { UserService } from '../../../src/modules/system/user/user.service.js';
 describe('AuthService.login', () => {
   const credentials = { verify: vi.fn() };
   const tokens = { issue: vi.fn() };
+  const sessions = { create: vi.fn(), remove: vi.fn() };
   const captcha = { verify: vi.fn() };
   const cache = {
     getPwdErrCnt: vi.fn(),
     setPwdErrCnt: vi.fn(),
     clearPwdErrCnt: vi.fn(),
   };
-  const appConfig = { loginMaxRetry: 5 };
+  const appConfig = {
+    loginMaxRetry: 5,
+    jwtSecret: 'test-jwt-secret-at-least-32-bytes!!',
+  };
   const configs = { valueByKey: vi.fn() };
   const users = { recordLogin: vi.fn(), findByUserName: vi.fn(), findCredential: vi.fn() };
   const roles = { roleKeysForUser: vi.fn() };
@@ -36,6 +41,7 @@ describe('AuthService.login', () => {
     vi.resetAllMocks();
     captcha.verify.mockResolvedValue(true);
     cache.getPwdErrCnt.mockResolvedValue(0);
+    sessions.create.mockResolvedValue({ tokenId: 'sess-1' });
     tokens.issue.mockResolvedValue({ accessToken: 'jwt-token' });
     loginLogs.record.mockResolvedValue(undefined);
     const module = await Test.createTestingModule({
@@ -43,6 +49,7 @@ describe('AuthService.login', () => {
         AuthService,
         { provide: CredentialsService, useValue: credentials },
         { provide: TokenService, useValue: tokens },
+        { provide: LoginSessionService, useValue: sessions },
         { provide: CaptchaService, useValue: captcha },
         { provide: SystemCache, useValue: cache },
         { provide: AppConfigService, useValue: appConfig },
@@ -72,6 +79,7 @@ describe('AuthService.login', () => {
       expect.objectContaining({ status: '1', msg: '验证码错误' }),
     );
     expect(tokens.issue).not.toHaveBeenCalled();
+    expect(sessions.create).not.toHaveBeenCalled();
   });
 
   it('口令错误累计次数并记日志', async () => {
@@ -84,10 +92,10 @@ describe('AuthService.login', () => {
     );
   });
 
-  it('登录成功签发 token 并清零错误计数', async () => {
+  it('登录成功写入会话、签发带 login_user_key 的 token', async () => {
     credentials.verify.mockResolvedValue({
       ok: true,
-      user: { userId: 1, userName: 'admin', deptId: 100, roles: [] },
+      user: { userId: 1, userName: 'admin', deptId: 100, deptName: '研发', roles: [] },
     });
     const result = await service.login(body, client);
     expect(result).toEqual({
@@ -95,11 +103,26 @@ describe('AuthService.login', () => {
       msg: '操作成功',
       token: 'jwt-token',
     });
-    expect(tokens.issue).toHaveBeenCalledWith('1', { method: 'password' });
+    expect(sessions.create).toHaveBeenCalledWith({
+      userId: 1,
+      userName: 'admin',
+      deptName: '研发',
+      ipaddr: '127.0.0.1',
+      userAgent: 'vitest',
+    });
+    expect(tokens.issue).toHaveBeenCalledWith('1', {
+      method: 'password',
+      claims: { login_user_key: 'sess-1' },
+    });
     expect(cache.clearPwdErrCnt).toHaveBeenCalledWith('admin');
     expect(users.recordLogin).toHaveBeenCalledWith(1, '127.0.0.1');
     expect(loginLogs.record).toHaveBeenCalledWith(
       expect.objectContaining({ status: '0', msg: '登录成功' }),
     );
+  });
+
+  it('无 Authorization 时 logout 仍成功', async () => {
+    await expect(service.logout()).resolves.toBeUndefined();
+    expect(sessions.remove).not.toHaveBeenCalled();
   });
 });

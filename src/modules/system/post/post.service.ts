@@ -1,8 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, StreamableFile } from '@nestjs/common';
+import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
+import { postExportColumns } from './post.excel.js';
 import { toPostView, PostView } from './post.mapper.js';
 import { PostRepository } from './post.repository.js';
 import { CreatePost, PostListQuery, UpdatePost } from './post.schemas.js';
+
+const EXPORT_PAGE_SIZE = 10_000;
 
 @Injectable()
 export class PostService {
@@ -11,6 +15,20 @@ export class PostService {
   async list(query: PostListQuery) {
     const [rows, total] = await this.posts.findPage(query);
     return { rows: rows.map(toPostView), total };
+  }
+
+  async export(query: PostListQuery): Promise<StreamableFile> {
+    const [rows] = await this.posts.findPage({
+      ...query,
+      pageNum: 1,
+      pageSize: EXPORT_PAGE_SIZE,
+    });
+    const buffer = await writeExcel(
+      '岗位数据',
+      postExportColumns,
+      rows.map(toPostView),
+    );
+    return excelFile(buffer, '岗位数据.xlsx');
   }
 
   async options(): Promise<PostView[]> {

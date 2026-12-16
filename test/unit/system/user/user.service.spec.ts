@@ -1,5 +1,6 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '../../../../src/modules/system/config/config.service.js';
 import { DeptRepository } from '../../../../src/modules/system/dept/dept.repository.js';
 import { DeptService } from '../../../../src/modules/system/dept/dept.service.js';
 import { PostRepository } from '../../../../src/modules/system/post/post.repository.js';
@@ -40,6 +41,10 @@ const deptService = {
   checkDeptDataScope: vi.fn(async () => undefined),
 };
 
+const configs = {
+  valueByKey: vi.fn(async () => '123456'),
+};
+
 function withHasher(
   providers: Array<{ provide: unknown; useValue: unknown } | typeof UserService>,
 ) {
@@ -47,6 +52,7 @@ function withHasher(
     ...providers,
     { provide: PasswordHasher, useValue: hasher },
     { provide: DeptService, useValue: deptService },
+    { provide: ConfigService, useValue: configs },
   ];
 }
 

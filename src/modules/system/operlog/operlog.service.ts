@@ -1,11 +1,15 @@
 import { MikroORM, RequestContext } from '@mikro-orm/core';
-import { Injectable } from '@nestjs/common';
+import { Injectable, StreamableFile } from '@nestjs/common';
 import { parseDateEnd, parseDateTime } from '../../../common/datetime.js';
+import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
 import type { OperLogWrite } from './oper-log.types.js';
+import { operLogExportColumns } from './operlog.excel.js';
 import { toOperLogView } from './operlog.mapper.js';
 import { OperLogRepository } from './operlog.repository.js';
 import { OperLogListQuery } from './operlog.schemas.js';
+
+const EXPORT_PAGE_SIZE = 10_000;
 
 @Injectable()
 export class OperLogService {
@@ -18,6 +22,21 @@ export class OperLogService {
     this.assertRange(query.beginTime, query.endTime);
     const [rows, total] = await this.logs.findPage(query);
     return { rows: rows.map(toOperLogView), total };
+  }
+
+  async export(query: OperLogListQuery): Promise<StreamableFile> {
+    this.assertRange(query.beginTime, query.endTime);
+    const [rows] = await this.logs.findPage({
+      ...query,
+      pageNum: 1,
+      pageSize: EXPORT_PAGE_SIZE,
+    });
+    const buffer = await writeExcel(
+      '操作日志',
+      operLogExportColumns,
+      rows.map(toOperLogView),
+    );
+    return excelFile(buffer, '操作日志.xlsx');
   }
 
   async remove(operIds: number[]): Promise<void> {

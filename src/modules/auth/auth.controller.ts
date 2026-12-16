@@ -54,8 +54,11 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  async logout() {
-    await this.auth.logout();
+  async logout(@Req() req: NodeRequest) {
+    const authorization = req.headers.authorization;
+    await this.auth.logout(
+      typeof authorization === 'string' ? authorization : undefined,
+    );
   }
 
   @Can.Anyone()

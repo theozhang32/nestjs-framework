@@ -1,13 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, StreamableFile } from '@nestjs/common';
+import { excelFile, writeExcel } from '../../../common/excel/excel.js';
 import { BizException } from '../../../common/errors/biz.exception.js';
 import { SystemCache } from '../shared/system-cache.js';
 import { DictDataRepository } from './dict-data.repository.js';
+import { dictDataExportColumns } from './dict.excel.js';
 import { toDictDataView, DictDataView } from './dict.mapper.js';
 import {
   CreateDictData,
   DictDataListQuery,
   UpdateDictData,
 } from './dict.schemas.js';
+
+const EXPORT_PAGE_SIZE = 10_000;
 
 @Injectable()
 export class DictDataService {
@@ -19,6 +23,20 @@ export class DictDataService {
   async list(query: DictDataListQuery) {
     const [rows, total] = await this.data.findPage(query);
     return { rows: rows.map(toDictDataView), total };
+  }
+
+  async export(query: DictDataListQuery): Promise<StreamableFile> {
+    const [rows] = await this.data.findPage({
+      ...query,
+      pageNum: 1,
+      pageSize: EXPORT_PAGE_SIZE,
+    });
+    const buffer = await writeExcel(
+      '字典数据',
+      dictDataExportColumns,
+      rows.map(toDictDataView),
+    );
+    return excelFile(buffer, '字典数据.xlsx');
   }
 
   async findOne(dictCode: number): Promise<DictDataView> {
