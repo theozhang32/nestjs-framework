@@ -1,8 +1,8 @@
 {
   "name": "nestjs-framework",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "description": "基于 NestJS 12 的脚手架项目，迁移了 Ruoyi 基础单机版的大部分功能，同时提供了一个简单的 tui 交互界面。",
+  "author": "TheoZhang <https://github.com/theozhang32>",
   "private": true,
   "license": "UNLICENSED",
   "packageManager": "pnpm@10.34.10",
